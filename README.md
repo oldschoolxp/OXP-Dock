@@ -1,18 +1,18 @@
 # OXP Dock
 
-Version 1.4.20 · Windows 10/11 · [Download (neueste Version)](https://github.com/oldschoolxp/OXP-Dock/releases/latest)
+Version 1.4.21 · Windows 10/11 · [Download (neueste Version)](https://github.com/oldschoolxp/OXP-Dock/releases/latest)
 
 Das Dock aktualisiert sich selbst: Gibt es eine neue Version, fragt es „Jetzt aktualisieren? Ja / Nein“.
 Von Hand: Einstellungen → Info → „Nach Updates suchen“.
 
-Eigene Taskleiste für Windows 11 im OldschoolXP-Look: unten ein schwebendes Dock mit dem Neon-**OXP-Würfel** (`app/assets/oxp-wuerfel.png`) als Startknopf,
+Eigene Taskleiste für Windows 11 im OldschoolXP-Look: unten ein schwebendes Dock mit dem Neon-**Fenster-Logo** (`app/assets/logo.png`) als Startknopf,
 angehefteten Programmen, offenen Fenstern und Live-Widgets.
 
 ## Was es kann
 
 | Teil | Bedienung |
 |---|---|
-| **OXP-Würfel** | Klick = **OXP-Startmenü**: Suche, Reiter „Angeheftet“ (mit „Zuletzt verwendet“) und „Alle Apps“ (A–Z, Klick auf einen Buchstaben = Buchstaben-Raster zum Springen), Rechtsklick auf eine App = Öffnen, Als Administrator, An Start/Dock anheften, Speicherort, Deinstallieren; „Empfohlen“ mit zuletzt genutzten Apps und Dateien; unten Konto, Ordner-Schnellknöpfe und Ein/Aus. Öffnet sich mittig über dem Dock wie bei Windows 11. Einstellungen → Startmenü: an/aus (dann Windows-Startmenü), Position (mittig/über dem Würfel), Größe 80–130 %, Spalten 4–8, Aufteilung (Mehr angeheftet/Standard/Mehr Empfehlungen), Start-Reiter, Empfehlungen (Apps/Dateien), Kontoname, Ordner neben Ein/Aus, Angeheftete zurücksetzen. Rechtsklick = Menü (Windows-Startmenü, Task-Manager, Explorer, Einstellungen, Website, Twitch, Dock-Einstellungen, Dock beenden) |
+| **Logo (Startknopf)** | Klick = **OXP-Startmenü**: Suche, Reiter „Angeheftet“ (mit „Zuletzt verwendet“) und „Alle Apps“ (A–Z, Klick auf einen Buchstaben = Buchstaben-Raster zum Springen), Rechtsklick auf eine App = Öffnen, Als Administrator, An Start/Dock anheften, Speicherort, Deinstallieren; „Empfohlen“ mit zuletzt genutzten Apps und Dateien; unten Konto, Ordner-Schnellknöpfe und Ein/Aus. Öffnet sich mittig über dem Dock wie bei Windows 11. Einstellungen → Startmenü: an/aus (dann Windows-Startmenü), Position (mittig/über dem Logo), Größe 80–130 %, Spalten 4–8, Aufteilung (Mehr angeheftet/Standard/Mehr Empfehlungen), Start-Reiter, Empfehlungen (Apps/Dateien), Kontoname, Ordner neben Ein/Aus, Angeheftete zurücksetzen. Rechtsklick = Menü (Windows-Startmenü, Task-Manager, Explorer, Einstellungen, Website, Twitch, Dock-Einstellungen, Dock beenden) |
 | Lupe | Windows-Suche (Win+S) |
 | **Programme** | angeheftete Programme + offene Fenster. Klick = starten / nach vorn holen / minimieren, bei mehreren Fenstern durchschalten. Mittelklick = neues Fenster. Rechtsklick = Fensterliste, anheften/lösen, schließen. Lila Strich = aktives Fenster |
 | Anheften | Windows-„An Taskleiste anheften“ / „Von Taskleiste lösen“ (Startmenü, Explorer) wirkt aufs Dock (Ordner `User PinnedTaskBar` wird beobachtet). Außerdem .exe/Verknüpfung aufs Dock ziehen oder Rechtsklick → „Am Dock anheften“. Symbole per Ziehen sortieren; offenes Programm in den angehefteten Bereich ziehen = anheften |
@@ -62,7 +62,7 @@ Einstellungen liegen in `%APPDATA%\oxp-dock\einstellungen.json`.
 
 ## Widgets (v0.3.0, rund 60 Stück)
 
-Auswahl und Reihenfolge: Rechtsklick auf den Würfel → Dock-Einstellungen → „Widgets in der Leiste“ / „Weitere Widgets“.
+Auswahl und Reihenfolge: Rechtsklick auf das Logo → Dock-Einstellungen → „Widgets in der Leiste“ / „Weitere Widgets“.
 Klick auf ein Widget öffnet meist ein Fenster über der Leiste (Popup), Rechtsklick/Mausrad haben oft Abkürzungen.
 
 - **OldschoolXP:** Live-Status, nächster Stream
