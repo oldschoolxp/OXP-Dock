@@ -142,7 +142,35 @@ export default function register(ctx, h) {
       .sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }) || a.path.localeCompare(b.path, "de"));
   }
 
+  // Name wie in Windows: erste Zeile des Tooltips, sonst lesbarer Programmname
+  const symbolName = (s) => {
+    const exe = path.basename(s.path || "").toLowerCase();
+    const tip = String(s.tip || "").split(/\r?\n/)[0].trim();
+    return SYSTEM_SYMBOLE[exe]?.name || tip || NAMEN[exe] || path.basename(s.path || "", path.extname(s.path || "")) || "Programm";
+  };
+  async function echteSymbole() {
+    const liste = h.tray.liste();
+    const apps = await Promise.all(liste.map(async (s) => ({
+      key: s.key,
+      name: symbolName(s),
+      path: s.path,
+      pid: s.pid,
+      klickbar: s.klickbar,
+      canQuit: !!s.path && !/^[a-z]:\\windows\\/i.test(s.path) && !/\\nvcontainer\.exe$/i.test(s.path) && s.path.toLowerCase() !== process.execPath.toLowerCase(),
+      icon: s.icon || (s.path ? await h.iconFor(s.path) : null),
+    })));
+    return apps.sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }));
+  }
+
   ctx.popup("tray", async ({ laden }) => {
+    // Normalfall: Symbole kommen direkt aus dem mitgelesenen Infobereich – sofort da, mit echtem Bild
+    if (h.tray?.aktiv()) {
+      try {
+        return { apps: await echteSymbole(), echt: true };
+      } catch (e) {
+        console.error("Infobereich-Symbole:", e.message);
+      }
+    }
     if (!laden) return { loading: true };
     try {
       const apps = await hintergrund();
@@ -161,6 +189,30 @@ export default function register(ctx, h) {
   ctx.action("tray", async (a, v) => {
     // Rechtsklick: echtes Menü des Programms (wie in der Windows-Taskleiste); false = nicht verfügbar → OXP-Menü
     if (a === "kontext" && typeof v === "string") return !!h.trayMenue?.(v);
+    // echte Infobereich-Symbole: Klick/Doppelklick/Rechtsklick direkt ans Programm
+    if (["klick", "doppel", "symbolmenue"].includes(a) && typeof v === "string") return !!h.tray?.klick(v, a === "symbolmenue" ? "kontext" : a);
+    if (v && typeof v === "object" && v.key) {
+      // Ersatzmenü (Umschalt+Rechtsklick) bei echten Symbolen: ohne langsames Nachschlagen der Prozessliste
+      const app = { name: v.name, path: String(v.path || "") };
+      if (!app.path) return { error: "Zu diesem Symbol ist kein Programm bekannt." };
+      if (a === "open") {
+        if (h.tray.klick(v.key, "doppel")) return { ok: true };
+        // Symbol ohne Rückruf (z. B. Windows-Sicherheit): dasselbe wie in Windows öffnen, sonst Fenster holen/starten
+        const system = SYSTEM_SYMBOLE[path.basename(app.path).toLowerCase()];
+        if (system?.ziel) return shell.openExternal(system.ziel), { ok: true };
+        const fenster = h.windows().find((w) => w.pid === v.pid);
+        if (fenster) h.win.activate(fenster.hwnd);
+        else spawnStart(startZiel(app));
+        return { ok: true };
+      }
+      if (a === "folder") return shell.showItemInFolder(startZiel(app)), { ok: true };
+      if (a === "pin") return h.pinFile(startZiel(app)), { ok: true };
+      if (a === "quit") {
+        const beendet = await sh.call("quitBackgroundApp", { path: app.path, pids: [v.pid] }).catch(() => false);
+        return beendet ? { refresh: true } : { error: "Das Programm konnte nicht beendet werden." };
+      }
+      return;
+    }
     if (!["open", "quit", "folder", "pin"].includes(a)) return;
     try {
       const app = (await hintergrund()).find((x) => x.path === v);

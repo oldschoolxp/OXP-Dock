@@ -58,6 +58,7 @@ api.on("settings-state", ({ config, displays, pins, catalog, groups, version }) 
   $("previews").checked = l.previews !== false;
   $("magnifyRow").hidden = !l.magnify;
   document.querySelectorAll("#breite button").forEach((b) => b.classList.toggle("an", (b.dataset.full === "1") === !!l.fullWidth));
+  document.querySelectorAll("#startLogo button").forEach((b) => b.classList.toggle("an", b.dataset.logo === (l.startLogo === "flagge" ? "flagge" : "wuerfel")));
   // Aussehen gilt für alle Fenster des Docks – auch für dieses Einstellungsfenster
   document.documentElement.style.setProperty("--lila", l.accent);
   document.documentElement.style.setProperty("--bar-farbe", l.barColor);
@@ -164,6 +165,7 @@ $("opacity").addEventListener("change", () => (ziehen = false));
 $("magnify").addEventListener("change", () => look({ magnify: $("magnify").checked }));
 $("previews").addEventListener("change", () => look({ previews: $("previews").checked }));
 document.querySelectorAll("#breite button").forEach((b) => (b.onclick = () => look({ fullWidth: b.dataset.full === "1" })));
+document.querySelectorAll("#startLogo button").forEach((b) => (b.onclick = () => look({ startLogo: b.dataset.logo })));
 
 const farbkombis = [
   ["OXP Lila", "#18151f", "#8f3cff"],

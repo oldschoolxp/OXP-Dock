@@ -438,6 +438,8 @@ function applyLook() {
   if (l.accent) root.setProperty("--lila", l.accent);
   if (l.barColor) root.setProperty("--bar-farbe", l.barColor);
   if (typeof l.opacity === "number") root.setProperty("--deckkraft", Math.round(l.opacity * 100) + "%");
+  const bild = l.startLogo === "flagge" ? "assets/flagge.png" : "assets/oxp-wuerfel.png";
+  if (!$("startBild").getAttribute("src").endsWith(bild)) $("startBild").src = bild;
   document.body.classList.toggle("magnify", !!l.magnify);
   document.body.classList.toggle("vollbreit", !!l.fullWidth);
   document.body.classList.toggle("autohide", !!state.config.autoHide);

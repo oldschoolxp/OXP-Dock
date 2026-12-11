@@ -1,5 +1,5 @@
 // Baut aus dem Logo auf schwarzem Grund (werkzeuge/logo-quelle.jpg) alle Programm-Bilder:
-//   app/assets/logo.png  (256, Startknopf und Fenster)   app/assets/icon.ico  (Programm, Installer, Verknüpfungen)
+//   app/assets/flagge.png  (256, wählbarer Startknopf „Neon-Fenster“)   werkzeuge/flagge.ico  (nur Vorrat – Programmsymbol bleibt der Würfel)
 //   optional ein 512er-PNG, z. B. für die Website.
 // Schwarz wird durchsichtig (Deckkraft aus der Helligkeit), so bleibt das Neonleuchten erhalten.
 // Aufruf: electron werkzeuge/logo-bauen.cjs [ziel-512.png]
@@ -62,7 +62,7 @@ app.whenReady().then(async () => {
     return { box: [x0, y0, x1, y1], logo: png(normal, 256), web: png(normal, 512),
       ico: [16, 24, 32, 48, 64, 128, 256].map((s) => [s, png(s <= 48 ? eng : normal, s)]) };
   })()`);
-  fs.writeFileSync(path.join(root, "app/assets/logo.png"), Buffer.from(res.logo, "base64"));
+  fs.writeFileSync(path.join(root, "app/assets/flagge.png"), Buffer.from(res.logo, "base64"));
   if (extra) fs.writeFileSync(extra, Buffer.from(res.web, "base64"));
   // ICO: Kopf, Verzeichnis, dann die PNG-Bilder
   const bilder = res.ico.map(([s, b]) => [s, Buffer.from(b, "base64")]);
@@ -79,7 +79,7 @@ app.whenReady().then(async () => {
     kopf.writeUInt32LE(versatz, o + 12);
     versatz += b.length;
   });
-  fs.writeFileSync(path.join(root, "app/assets/icon.ico"), Buffer.concat([kopf, ...bilder.map(([, b]) => b)]));
+  fs.writeFileSync(path.join(root, "werkzeuge/flagge.ico"), Buffer.concat([kopf, ...bilder.map(([, b]) => b)]));
   console.log("Fenster im Bild:", res.box.join(","), "- logo.png und icon.ico geschrieben");
   app.quit();
 });

@@ -25,7 +25,7 @@
   const wetter = (k, d, w) => {
     const f = w.daten("forecast");
     if (!f || f.missing || f.error) {
-      k.innerHTML = `<div style="width:260px"><h3>Wetter</h3><p class="leise">${f?.error || "Trag in den Dock-Einstellungen (Rechtsklick auf das Logo) deinen Ort ein."}</p></div>`;
+      k.innerHTML = `<div style="width:260px"><h3>Wetter</h3><p class="leise">${f?.error || "Trag in den Dock-Einstellungen (Rechtsklick auf den Würfel) deinen Ort ein."}</p></div>`;
       return;
     }
     const c = f.current;

@@ -8,7 +8,7 @@
 </head>
 <body>
   <nav id="nav">
-    <div class="marke"><img src="assets/logo.png" alt=""><div><b>OXP Dock</b><small>Einstellungen</small></div></div>
+    <div class="marke"><img src="assets/oxp-wuerfel.png" alt=""><div><b>OXP Dock</b><small>Einstellungen</small></div></div>
     <button class="reiter" data-tab="allgemein"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Allgemein</button>
     <button class="reiter" data-tab="aussehen"><svg viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0 0 20c1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.4-.7-.4-1.1 0-.9.8-1.7 1.7-1.7H16a6 6 0 0 0 6-6C22 6 17.5 2 12 2z"/></svg>Aussehen</button>
     <button class="reiter" data-tab="startmenue"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 8h4M7 12h10M7 16h10"/></svg>Startmenü</button>
@@ -27,7 +27,7 @@
       <p class="unter">Wie sich das Dock in Windows einfügt.</p>
       <div class="karte">
         <label class="row"><span>Windows-Taskleiste ausblenden<small>Kommt automatisch zurück, wenn das Dock beendet wird</small></span><input type="checkbox" class="schalter" id="hideWindowsTaskbar"></label>
-        <label class="row"><span>Leiste automatisch ausblenden<small>Fährt ein; Maus an die untere Bildschirmkante → das Logo kommt hoch und die Leiste klappt auf</small></span><input type="checkbox" class="schalter" id="autoHide"></label>
+        <label class="row"><span>Leiste automatisch ausblenden<small>Fährt ein; Maus an die untere Bildschirmkante → der Würfel kommt hoch und die Leiste klappt auf</small></span><input type="checkbox" class="schalter" id="autoHide"></label>
         <label class="row" id="autoHidePlatzRow"><span>Ausgeklappte Leiste<small>Über den Fenstern liegen – oder die Fenster rücken hoch wie bei der festen Leiste</small></span><select class="eingabe" id="autoHidePlatz"><option value="0">über den Fenstern</option><option value="1">Fenster machen Platz</option></select></label>
         <label class="row"><span>Auf allen Bildschirmen<small>Eine Leiste pro Monitor</small></span><input type="checkbox" class="schalter" id="allMonitors"></label>
         <label class="row"><span>Mit Windows starten<small>Nur in der installierten Version</small></span><input type="checkbox" class="schalter" id="autostart"></label>
@@ -47,6 +47,13 @@
         <label class="row"><span>Farbe der Leiste</span><input type="color" id="barColor"></label>
         <label class="row"><span>Akzentfarbe<small>Aktives Fenster, Balken, Leuchten</small></span><input type="color" id="accent"></label>
         <label class="row"><span>Deckkraft<small id="opacityVal"></small></span><input type="range" id="opacity" min="20" max="100" step="1"></label>
+      </div>
+      <div class="karte">
+        <h2>Startknopf</h2>
+        <div class="wahl" id="startLogo">
+          <button data-logo="wuerfel"><img src="assets/oxp-wuerfel.png" alt="">OXP-Würfel</button>
+          <button data-logo="flagge"><img src="assets/flagge.png" alt="">Neon-Fenster</button>
+        </div>
       </div>
       <div class="karte">
         <h2>Form &amp; Größe</h2>
@@ -70,15 +77,15 @@
     <!-- ================= Programme ================= -->
     <section class="tab" id="tab-startmenue">
       <h1>Startmenü</h1>
-      <p class="unter">Das OXP-Startmenü öffnet sich mit der Windows-Taste oder einem Klick auf das Logo. Kombinationen wie Windows&nbsp;+&nbsp;E bleiben unverändert.</p>
+      <p class="unter">Das OXP-Startmenü öffnet sich mit der Windows-Taste oder einem Klick auf den OXP-Würfel. Kombinationen wie Windows&nbsp;+&nbsp;E bleiben unverändert.</p>
       <div class="karte">
-        <label class="row"><span>Eigenes OXP-Startmenü<small>Aus: Windows-Taste und Logo öffnen das Windows-Startmenü</small></span><input type="checkbox" class="schalter" id="ownStartMenu"></label>
+        <label class="row"><span>Eigenes OXP-Startmenü<small>Aus: Windows-Taste und Würfel öffnen das Windows-Startmenü</small></span><input type="checkbox" class="schalter" id="ownStartMenu"></label>
       </div>
       <div class="karte">
         <h2>Position &amp; Größe</h2>
         <div class="wahl" id="smPosition">
           <button data-pos="mitte"><span class="mini mitte"><i></i></span>Mittig über dem Dock</button>
-          <button data-pos="wuerfel"><span class="mini links"><i></i></span>Über dem Logo</button>
+          <button data-pos="wuerfel"><span class="mini links"><i></i></span>Über dem OXP-Würfel</button>
         </div>
         <label class="row"><span>Größe<small id="smGroesseVal"></small></span><input type="range" id="smGroesse" min="80" max="130" step="5"></label>
         <label class="row"><span>Spalten bei „Angeheftet“<small id="smSpaltenVal"></small></span><input type="range" id="smSpalten" min="4" max="8" step="1"></label>
@@ -164,7 +171,7 @@
     <section class="tab" id="tab-info">
       <h1>Info</h1>
       <div class="karte info">
-        <img src="assets/logo.png" alt="">
+        <img src="assets/oxp-wuerfel.png" alt="">
         <div><b>OXP Dock</b><br><span class="leise" id="version"></span><br><span class="leise">Eine eigene Taskleiste von OldschoolXP</span></div>
       </div>
       <div class="karte">

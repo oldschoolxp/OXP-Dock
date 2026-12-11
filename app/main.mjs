@@ -82,7 +82,7 @@ const defaults = {
   widgetOptions: {}, // Optionen aus dem Reiter „Widget-Einstellungen“ (siehe widget-optionen.mjs)
   displayScale: {}, // eigene Größe je Bildschirm (Bildschirm-ID -> 0.75 … 1.5), fehlt = allgemeine Größe
   displayAus: {}, // Bildschirme ohne Leiste (Bildschirm-ID -> true)
-  look: { barColor: "#18151f", accent: "#8f3cff", opacity: 0.94, scale: 1, magnify: false, magnifyLevel: 1.6, previews: true, fullWidth: false },
+  look: { barColor: "#18151f", accent: "#8f3cff", opacity: 0.94, scale: 1, magnify: false, magnifyLevel: 1.6, previews: true, fullWidth: false, startLogo: "wuerfel" },
   autoUpdate: true, // beim Start und alle paar Stunden nach neuen Versionen sehen
   autoHide: false, // Leiste einfahren und erst an der unteren Bildschirmkante wieder ausfahren
   autoHidePlatz: false, // ausgeklappt: false = über den Fenstern, true = Fenster machen Platz wie bei der festen Leiste
@@ -1343,9 +1343,20 @@ async function loadWidgetModules() {
     pinFile: (f) => pin(f), config: () => config, openSettings: () => openSettings(), pins: () => config.pins,
     // echtes Infobereich-Menü eines Programms: Dock-Fenster vorher schließen, sonst läge es über dem Menü
     trayMenue: (pfad) => {
-      if (!infobereich.symbolFuer(pfad)) return false;
+      if (!infobereich.erlauben(pfad)) return false;
       hidePopup();
-      return infobereich.kontextmenue(pfad);
+      return infobereich.senden(pfad, "kontext");
+    },
+    // Hintergrundprogramme = echte Infobereich-Symbole (siehe infobereich.mjs). Klicks gehen ans Programm wie bei
+    // der Windows-Taskleiste; vorher darf es nach vorn (geht nur, solange das Dock-Fenster noch vorn ist).
+    tray: {
+      aktiv: () => infobereich.aktiv(),
+      liste: () => infobereich.liste(),
+      klick: (key, art) => {
+        if (!infobereich.erlauben(key)) return false;
+        if (art === "kontext") hidePopup(); // sonst läge das Dock-Fenster über dem Menü
+        return infobereich.senden(key, art);
+      },
     } };
   for (const f of files) {
     try {
@@ -1924,6 +1935,7 @@ ipcMain.handle("settings-save", (_e, patch) => {
     if (typeof l.magnify === "boolean") config.look.magnify = l.magnify;
     if (typeof l.previews === "boolean") config.look.previews = l.previews;
     if (typeof l.fullWidth === "boolean") config.look.fullWidth = l.fullWidth;
+    if (l.startLogo === "wuerfel" || l.startLogo === "flagge") config.look.startLogo = l.startLogo; // Startknopf: OXP-Würfel oder Neon-Fenster
     if (typeof l.magnifyLevel === "number") config.look.magnifyLevel = Math.min(2.2, Math.max(1.2, l.magnifyLevel));
     saveConfig();
     if (before.look.scale !== config.look.scale || before.look.magnify !== config.look.magnify || before.look.magnifyLevel !== config.look.magnifyLevel) placeDock();

@@ -92,7 +92,7 @@ OXPAnsichten.add("tray", (karte, d, w) => {
     pending = true;
     refresh.disabled = true;
     try {
-      const result = await w.aktion(action, app.path);
+      const result = await w.aktion(action, app.key ? { key: app.key, path: app.path, pid: app.pid, name: app.name } : app.path);
       if (!panel.isConnected) return;
       if (result?.ok) return w.schliessen();
       if (result?.refresh) await reload();
@@ -118,9 +118,23 @@ OXPAnsichten.add("tray", (karte, d, w) => {
     const b = e.target.closest("[data-app]");
     return b ? { b, app: apps[Number(b.dataset.app)] } : null;
   };
+  // Echte Infobereich-Symbole: Klick geht wie in der Windows-Taskleiste ans Programm. Ein zweiter Klick kurz danach
+  // zählt als Doppelklick (viele ältere Programme öffnen sich erst damit); danach schließt die Liste.
+  let klickZeit = 0, klickApp = null, zuTimer = 0;
   gitter.onclick = (e) => {
     const t = appVon(e);
-    if (t) act("open", t.app);
+    if (!t) return;
+    if (!d.echt || !t.app.klickbar) return act("open", t.app);
+    const jetzt = Date.now();
+    const doppel = klickApp === t.app && jetzt - klickZeit < 450;
+    klickZeit = doppel ? 0 : jetzt;
+    klickApp = t.app;
+    clearTimeout(zuTimer);
+    w.aktion(doppel ? "doppel" : "klick", t.app.key).then((ok) => {
+      if (!panel.isConnected) return;
+      if (!ok) return act("open", t.app);
+      zuTimer = setTimeout(() => panel.isConnected && w.schliessen(), doppel ? 50 : 450);
+    });
   };
   gitter.onmouseover = (e) => {
     const t = appVon(e);
@@ -133,7 +147,7 @@ OXPAnsichten.add("tray", (karte, d, w) => {
     e.preventDefault();
     // Rechtsklick öffnet das echte Menü des Programms (z. B. Razer Synapse: „Synapse starten“, „Chroma …“),
     // genau wie in der Windows-Taskleiste. Umschalt+Rechtsklick oder kein eigenes Menü → OXP-Menü.
-    if (!e.shiftKey && (await w.aktion("kontext", t.app.path))) return;
+    if (!e.shiftKey && (await w.aktion(t.app.key ? "symbolmenue" : "kontext", t.app.key || t.app.path))) return;
     gitter.querySelectorAll(".offen").forEach((x) => x.classList.remove("offen"));
     t.b.classList.add("offen");
     OXPMenue.zeigen(e, [
