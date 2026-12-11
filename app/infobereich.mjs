@@ -352,6 +352,15 @@ export function senden(wer, art = "klick") {
   return true;
 }
 
+/** Prozess, dem das Symbol gehört (0 = unbekannt). */
+export function pidVon(wer) {
+  const s = finden(wer);
+  if (!s) return 0;
+  const pid = [0];
+  GetWindowThreadProcessId(s.hwnd, pid);
+  return pid[0];
+}
+
 /** Rechtsklick auf eine angeheftete App: Infobereich-Menü des Programms (Pfad der .exe). */
 export function kontextmenue(exePfad) {
   return erlauben(exePfad) && senden(exePfad, "kontext");

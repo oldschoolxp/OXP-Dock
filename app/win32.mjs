@@ -160,6 +160,19 @@ export function menueOffen() {
   return false;
 }
 
+const WFP_POINT = koffi.struct("OxpWfpPoint", { x: "int32", y: "int32" });
+const WindowFromPoint = user32.func("intptr_t __stdcall WindowFromPoint(OxpWfpPoint p)");
+const GetCursorPosW = user32.func("bool __stdcall GetCursorPos(_Out_ OxpWfpPoint *p)");
+/** Prozess des Fensters unter der Maus. */
+export function pidUnterMaus() {
+  const p = {};
+  if (!GetCursorPosW(p)) return 0;
+  const hwnd = Number(WindowFromPoint(p));
+  const pid = [0];
+  if (hwnd) GetWindowThreadProcessId(hwnd, pid);
+  return pid[0];
+}
+
 const GetAsyncKeyState = user32.func("int16 __stdcall GetAsyncKeyState(int vk)");
 /** Ist gerade eine Maustaste gedrückt (links, rechts oder Mitte)? */
 export const maustasteUnten = () => [1, 2, 4].some((vk) => GetAsyncKeyState(vk) & 0x8000);

@@ -1003,57 +1003,41 @@ function createPopup() {
 
 /**
  * Rechtsklick in „Hintergrundprogramme“: Das Programm zeigt sein eigenes Menü, die Liste bleibt dabei offen – wie im
- * Infobereich von Windows 11. Danach: Klick in die Liste → bleibt offen; Menüpunkt hat ein Fenster geöffnet oder es
- * wurde daneben geklickt → Liste zu.
+ * Infobereich von Windows 11. Viele Programme zeichnen ihr Menü selbst (Razer, Discord, Steam …), deshalb wird nicht
+ * nach dem Menü gesucht, sondern nur auf Klicks geachtet: Klick in die Liste oder ins Programm (sein Menü) → bleibt
+ * offen; Klick irgendwo anders → Liste zu. Esc in der Liste schließt sie wie immer.
  */
 let trayMenueAktiv = false;
-function trayMenueOeffnen(senden) {
+let trayMenueTimer = 0;
+function trayMenueOeffnen(senden, zielPid) {
   if (!popup || popup.isDestroyed() || !popup.isVisible()) return senden();
   const zustand = popupState;
+  clearInterval(trayMenueTimer);
   trayMenueAktiv = true;
-  popup.setAlwaysOnTop(true, "normal"); // das Menü des Programms muss über der Liste liegen
-  if (!senden()) {
+  popup.setAlwaysOnTop(false); // das Menü des Programms muss über der Liste liegen (auch wenn es kein „oberstes“ Fenster ist)
+  const ende = () => {
+    clearInterval(trayMenueTimer);
     trayMenueAktiv = false;
-    popup.setAlwaysOnTop(true, "screen-saver", 1);
+    if (popup && !popup.isDestroyed()) popup.setAlwaysOnTop(true, "screen-saver", 1);
+  };
+  if (!senden()) {
+    ende();
     return false;
   }
-  const start = Date.now();
-  let gesehen = false;
-  const t = setInterval(() => {
-    const offen = win.menueOffen();
-    if (offen) gesehen = true;
-    // Absicherung: kommt bei offener Liste kein Menü, wie früher die Liste schließen und das Menü nochmal anfordern
-    if (!gesehen && Date.now() - start > 700 && popupState === zustand) {
-      hidePopup();
-      senden();
-    }
-    if (popupState === zustand && (offen || !gesehen)) return;
-    clearInterval(t);
-    trayMenueAktiv = false;
-    if (!popup || popup.isDestroyed()) return;
-    popup.setAlwaysOnTop(true, "screen-saver", 1);
-    if (popupState !== zustand || !popup.isVisible()) return;
+  let warUnten = true; // der Rechtsklick selbst zählt nicht
+  trayMenueTimer = setInterval(() => {
+    if (!popup || popup.isDestroyed() || !popup.isVisible() || popupState !== zustand) return ende();
+    const unten = win.maustasteUnten();
+    const neu = unten && !warUnten;
+    warUnten = unten;
+    if (!neu) return;
     const p = screen.getCursorScreenPoint(), b = popup.getBounds();
-    const drin = p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height;
-    const vorn = win.vordergrund();
-    const eigenes = vorn.pid === process.pid;
-    // etwas anderes ist jetzt vorn (neues Programmfenster, Desktop, anderes Fenster) und die Maus ist nicht in der Liste → zu
-    if (!drin && vorn.sichtbar && !eigenes) return hidePopup();
-    offenHalten(zustand);
-  }, 80);
-  return true;
-}
-/** Liste wieder in den Fokus holen; klappt das nicht (Windows erlaubt es nicht immer), schließt ein Klick daneben sie. */
-function offenHalten(zustand) {
-  popup.focus();
-  const t = setInterval(() => {
-    if (!popup || popup.isDestroyed() || !popup.isVisible() || popupState !== zustand || trayMenueAktiv || popup.isFocused()) return clearInterval(t);
-    if (!win.maustasteUnten()) return;
-    const p = screen.getCursorScreenPoint(), b = popup.getBounds();
-    if (p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height) return;
-    clearInterval(t);
+    if (p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height) return; // in die Liste
+    if (zielPid && win.pidUnterMaus() === zielPid) return; // ins Menü des Programms
+    ende();
     hidePopup();
-  }, 50);
+  }, 30);
+  return true;
 }
 
 /** Ansicht öffnen. anchorRect: Bereich des auslösenden Elements in Dock-Fenster-Koordinaten (CSS-Pixel). */
@@ -1410,7 +1394,7 @@ async function loadWidgetModules() {
       liste: () => infobereich.liste(),
       klick: (key, art) => {
         if (!infobereich.erlauben(key)) return false;
-        if (art === "kontext") return trayMenueOeffnen(() => infobereich.senden(key, art));
+        if (art === "kontext") return trayMenueOeffnen(() => infobereich.senden(key, art), infobereich.pidVon(key));
         return infobereich.senden(key, art);
       },
     } };
