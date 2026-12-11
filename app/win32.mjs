@@ -145,6 +145,25 @@ export function foregroundWindow() {
   return Number(GetForegroundWindow());
 }
 
+/** Vordergrundfenster mit Prozess und Sichtbarkeit (für das Offenhalten der Hintergrundprogramme-Liste). */
+export function vordergrund() {
+  const hwnd = Number(GetForegroundWindow());
+  const pid = [0];
+  if (hwnd) GetWindowThreadProcessId(hwnd, pid);
+  return { hwnd, pid: pid[0], sichtbar: !!hwnd && !!IsWindowVisible(hwnd) };
+}
+
+/** Ist gerade irgendwo ein Kontextmenü (Fensterklasse „#32768“) sichtbar? */
+export function menueOffen() {
+  let h = 0;
+  while ((h = Number(FindWindowExW(0, h, "#32768", null)))) if (IsWindowVisible(h)) return true;
+  return false;
+}
+
+const GetAsyncKeyState = user32.func("int16 __stdcall GetAsyncKeyState(int vk)");
+/** Ist gerade eine Maustaste gedrückt (links, rechts oder Mitte)? */
+export const maustasteUnten = () => [1, 2, 4].some((vk) => GetAsyncKeyState(vk) & 0x8000);
+
 export function windowRect(hwnd) {
   const r = {};
   return GetWindowRect(hwnd, r) ? r : null;

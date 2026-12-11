@@ -996,8 +996,64 @@ function createPopup() {
   popup.setAlwaysOnTop(true, "screen-saver", 1);
   popup.loadFile(path.join(here, "popup.html"));
   popup.on("blur", () => {
+    if (trayMenueAktiv) return; // Menü eines Hintergrundprogramms ist offen – die Liste bleibt wie bei Windows stehen
     if (popupState?.sticky) hidePopup();
   });
+}
+
+/**
+ * Rechtsklick in „Hintergrundprogramme“: Das Programm zeigt sein eigenes Menü, die Liste bleibt dabei offen – wie im
+ * Infobereich von Windows 11. Danach: Klick in die Liste → bleibt offen; Menüpunkt hat ein Fenster geöffnet oder es
+ * wurde daneben geklickt → Liste zu.
+ */
+let trayMenueAktiv = false;
+function trayMenueOeffnen(senden) {
+  if (!popup || popup.isDestroyed() || !popup.isVisible()) return senden();
+  const zustand = popupState;
+  trayMenueAktiv = true;
+  popup.setAlwaysOnTop(true, "normal"); // das Menü des Programms muss über der Liste liegen
+  if (!senden()) {
+    trayMenueAktiv = false;
+    popup.setAlwaysOnTop(true, "screen-saver", 1);
+    return false;
+  }
+  const start = Date.now();
+  let gesehen = false;
+  const t = setInterval(() => {
+    const offen = win.menueOffen();
+    if (offen) gesehen = true;
+    // Absicherung: kommt bei offener Liste kein Menü, wie früher die Liste schließen und das Menü nochmal anfordern
+    if (!gesehen && Date.now() - start > 700 && popupState === zustand) {
+      hidePopup();
+      senden();
+    }
+    if (popupState === zustand && (offen || !gesehen)) return;
+    clearInterval(t);
+    trayMenueAktiv = false;
+    if (!popup || popup.isDestroyed()) return;
+    popup.setAlwaysOnTop(true, "screen-saver", 1);
+    if (popupState !== zustand || !popup.isVisible()) return;
+    const p = screen.getCursorScreenPoint(), b = popup.getBounds();
+    const drin = p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height;
+    const vorn = win.vordergrund();
+    const eigenes = vorn.pid === process.pid;
+    // etwas anderes ist jetzt vorn (neues Programmfenster, Desktop, anderes Fenster) und die Maus ist nicht in der Liste → zu
+    if (!drin && vorn.sichtbar && !eigenes) return hidePopup();
+    offenHalten(zustand);
+  }, 80);
+  return true;
+}
+/** Liste wieder in den Fokus holen; klappt das nicht (Windows erlaubt es nicht immer), schließt ein Klick daneben sie. */
+function offenHalten(zustand) {
+  popup.focus();
+  const t = setInterval(() => {
+    if (!popup || popup.isDestroyed() || !popup.isVisible() || popupState !== zustand || trayMenueAktiv || popup.isFocused()) return clearInterval(t);
+    if (!win.maustasteUnten()) return;
+    const p = screen.getCursorScreenPoint(), b = popup.getBounds();
+    if (p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height) return;
+    clearInterval(t);
+    hidePopup();
+  }, 50);
 }
 
 /** Ansicht öffnen. anchorRect: Bereich des auslösenden Elements in Dock-Fenster-Koordinaten (CSS-Pixel). */
@@ -1354,7 +1410,7 @@ async function loadWidgetModules() {
       liste: () => infobereich.liste(),
       klick: (key, art) => {
         if (!infobereich.erlauben(key)) return false;
-        if (art === "kontext") hidePopup(); // sonst läge das Dock-Fenster über dem Menü
+        if (art === "kontext") return trayMenueOeffnen(() => infobereich.senden(key, art));
         return infobereich.senden(key, art);
       },
     } };

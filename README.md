@@ -1,6 +1,6 @@
 # OXP Dock
 
-Version 1.4.22 · Windows 10/11 · [Download (neueste Version)](https://github.com/oldschoolxp/OXP-Dock/releases/latest)
+Version 1.4.23 · Windows 10/11 · [Download (neueste Version)](https://github.com/oldschoolxp/OXP-Dock/releases/latest)
 
 Das Dock aktualisiert sich selbst: Gibt es eine neue Version, fragt es „Jetzt aktualisieren? Ja / Nein“.
 Von Hand: Einstellungen → Info → „Nach Updates suchen“.
@@ -25,7 +25,7 @@ angehefteten Programmen, offenen Fenstern und Live-Widgets.
 | CPU / RAM | Auslastung, wird orange bei ≥ 90 % |
 | Wetter | Open-Meteo (kostenlos, ohne Konto), Ort in den Einstellungen |
 | Netzwerksymbol | Zeigt LAN, WLAN oder getrennt. Beim Darüberfahren erscheinen Netzwerkname, Internetstatus und bei authentifizierten Domänennetzwerken die Domäne. Klick = Schnelleinstellungen (Win+A) |
-| Pfeil rechts | Hintergrundprogramme = **genau die Infobereich-Symbole von Windows** mit ihrem echten Bild (Name aus dem Tooltip). Klick/Doppelklick/Rechtsklick gehen wie bei der Windows-Taskleiste direkt ans Programm, Rechtsklick zeigt also **das eigene Menü des Programms**; Symbole ohne Rückruf (z. B. Windows-Sicherheit) öffnen ihre Einstellungsseite bzw. das Programmfenster. Umschalt+Rechtsklick: OXP-Menü (Öffnen, Dateispeicherort, Am Dock anheften, Beenden mit Bestätigung). Dafür liest `app/infobereich.mjs` die Infobereich-Anmeldungen über ein unsichtbares eigenes `Shell_TrayWnd` mit und reicht alles unverändert an Explorer weiter |
+| Pfeil rechts | Hintergrundprogramme = **genau die Infobereich-Symbole von Windows** mit ihrem echten Bild (Name aus dem Tooltip). Klick/Doppelklick/Rechtsklick gehen wie bei der Windows-Taskleiste direkt ans Programm, Rechtsklick zeigt also **das eigene Menü des Programms**; Symbole ohne Rückruf (z. B. Windows-Sicherheit) öffnen ihre Einstellungsseite bzw. das Programmfenster. Beim Rechtsklick bleibt die Liste offen wie bei Windows; sie schließt bei Klick daneben oder wenn der Menüpunkt ein Fenster öffnet. Umschalt+Rechtsklick: OXP-Menü (Öffnen, Dateispeicherort, Am Dock anheften, Beenden mit Bestätigung). Dafür liest `app/infobereich.mjs` die Infobereich-Anmeldungen über ein unsichtbares eigenes `Shell_TrayWnd` mit und reicht alles unverändert an Explorer weiter |
 | Uhr | Klick = Kalender über Uhrzeit und Datum · Rechtsklick = Windows-Benachrichtigungen (Win+N) |
 | ganz rechts | Desktop anzeigen (Win+D) |
 
