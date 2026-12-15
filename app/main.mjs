@@ -1391,6 +1391,7 @@ async function loadWidgetModules() {
     // der Windows-Taskleiste; vorher darf es nach vorn (geht nur, solange das Dock-Fenster noch vorn ist).
     tray: {
       aktiv: () => infobereich.aktiv(),
+      aktualisieren: () => infobereich.erfassen(),
       liste: () => infobereich.liste(),
       klick: (key, art) => {
         if (!infobereich.erlauben(key)) return false;
@@ -2119,9 +2120,8 @@ app.whenReady().then(() => {
   lizenzStart();
   createPopup();
   // Infobereich mitlesen, damit der Rechtsklick in „Hintergrundprogramme“ die echten Programm-Menüs öffnet;
-  // regelmäßig nach vorn setzen, damit neue Anmeldungen weiter zuerst bei uns ankommen
+  // das Fenster liegt nur kurz zum Einsammeln vorn (sonst stürzen Programme ab, die „die Taskleiste“ suchen)
   infobereich.starten();
-  setInterval(() => infobereich.aktiv() && infobereich.nachVorn(), 3000);
   loadWidgetModules();
   initUpdater({
     fenster: () => (settingsWin && !settingsWin.isDestroyed() ? settingsWin : null),

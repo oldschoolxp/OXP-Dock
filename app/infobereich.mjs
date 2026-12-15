@@ -216,6 +216,17 @@ function fensterProc(hwnd, msg, wp, lp) {
     const ok = SendMessageTimeoutW(ziel, WM_COPYDATA, wp, lp, 0x2 /* SMTO_ABORTIFHUNG */, 4000, antwort);
     return ok ? Number(antwort[0]) : 0;
   }
+  // Alles Eigene der Taskleiste (Nachrichten ab WM_USER und die per RegisterWindowMessage angemeldeten, z. B. für
+  // ITaskbarList/Fortschrittsanzeige in der Taskleiste) gehört Explorer: unverändert weiterreichen, sonst antwortet
+  // unser leeres Fenster mit „nicht vorhanden“ – dann stürzen Installer wie der von Discord ab (HrInit → E_NOTIMPL).
+  if (msg >= 0x400) {
+    const ziel = win.explorerTray();
+    if (ziel) {
+      const antwort = [0];
+      const ok = SendMessageTimeoutW(ziel, msg, wp, lp, 0x2 /* SMTO_ABORTIFHUNG */, 4000, antwort);
+      return ok ? Number(antwort[0]) : 0;
+    }
+  }
   return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
@@ -224,12 +235,51 @@ function fensterProc(hwnd, msg, wp, lp) {
  * der echten Taskleiste übernehmen (unsichtbar): Windows misst für „Wo ist die Taskleiste?“ (ABM_GETTASKBARPOS)
  * direkt dieses Fenster aus, sonst bekämen Programme ein leeres Rechteck.
  */
+let vorne = false;
 export function nachVorn() {
   if (!fenster) return;
+  vorne = true;
   const r = {};
   const ziel = win.explorerTray();
   if (ziel && GetWindowRect(ziel, r)) SetWindowPos(fenster, HWND_TOPMOST, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE | SWP_NOOWNERZORDER);
   else SetWindowPos(fenster, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+}
+
+/**
+ * Fenster wieder hinter Explorers Taskleiste. WICHTIG: Liegt es vorn, findet auch alles andere, das nach „der
+ * Taskleiste“ sucht, unser leeres Fenster – z. B. ITaskbarList.HrInit (WPF-Programme, Squirrel-Installer wie der
+ * von Discord) scheitert dann mit E_NOTIMPL und stürzt ab. Deshalb liegt es nur kurz zum Einsammeln vorn.
+ */
+function hinten() {
+  vorne = false;
+  if (!fenster) return;
+  SetWindowPos(fenster, -2 /* HWND_NOTOPMOST */, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+  SetWindowPos(fenster, 1 /* HWND_BOTTOM */, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+}
+
+let erfassenLaeuft = null;
+let letzteErfassung = 0;
+/**
+ * Symbole einsammeln: Fenster kurz nach vorn, alle Programme per „TaskbarCreated“ bitten, ihre Symbole neu anzumelden
+ * (die Anmeldungen kommen jetzt bei uns an und werden unverändert an Explorer weitergereicht), dann wieder nach hinten.
+ * Höchstens einmal pro Minute (Ausnahme: erzwingen = Start, dann länger warten – manche Programme melden sich spät).
+ */
+export function erfassen(erzwingen = false, dauer = 1500) {
+  if (!fenster) return Promise.resolve();
+  if (erfassenLaeuft) return erfassenLaeuft;
+  if (!erzwingen && Date.now() - letzteErfassung < 60_000) return Promise.resolve();
+  erfassenLaeuft = new Promise((fertig) => {
+    nachVorn();
+    taskbarCreated = taskbarCreated || RegisterWindowMessageW("TaskbarCreated");
+    PostMessageW(0xffff /* HWND_BROADCAST */, taskbarCreated, 0, 0);
+    setTimeout(() => {
+      hinten();
+      letzteErfassung = Date.now();
+      erfassenLaeuft = null;
+      fertig();
+    }, erzwingen ? 2500 : dauer);
+  });
+  return erfassenLaeuft;
 }
 
 export function starten() {
@@ -246,10 +296,8 @@ export function starten() {
     if (!fenster) throw new Error("Fenster nicht angelegt");
     win.setEigenesTrayFenster(Number(koffi.address(fenster)));
     win.setAppbarHuelle(beiseite);
-    nachVorn();
-    // alle Programme bitten, ihre Symbole neu anzumelden (landet jetzt bei uns und wird an Explorer weitergereicht)
-    taskbarCreated = RegisterWindowMessageW("TaskbarCreated");
-    PostMessageW(0xffff /* HWND_BROADCAST */, taskbarCreated, 0, 0);
+    hinten();
+    erfassen(true);
     return true;
   } catch (e) {
     console.error("Infobereich mitlesen nicht möglich:", e.message);
@@ -263,10 +311,11 @@ function beiseite(aufruf) {
   if (!fenster) return aufruf();
   SetWindowPos(fenster, -2 /* HWND_NOTOPMOST */, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
   SetWindowPos(fenster, 1 /* HWND_BOTTOM */, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+  const warVorne = vorne;
   try {
     return aufruf();
   } finally {
-    nachVorn();
+    if (warVorne) nachVorn();
   }
 }
 

@@ -149,7 +149,8 @@ export default function register(ctx, h) {
     return SYSTEM_SYMBOLE[exe]?.name || tip || NAMEN[exe] || path.basename(s.path || "", path.extname(s.path || "")) || "Programm";
   };
   async function echteSymbole() {
-    const liste = h.tray.liste();
+    // Windows-eigene Symbole ohne Namen (Lautstärke, Netzwerk …) gehören nicht in die Liste der Programme
+    const liste = h.tray.liste().filter((s) => !(/\\explorer\.exe$/i.test(s.path || "") && !String(s.tip || "").trim()));
     const apps = await Promise.all(liste.map(async (s) => ({
       key: s.key,
       name: symbolName(s),
@@ -166,6 +167,7 @@ export default function register(ctx, h) {
     // Normalfall: Symbole kommen direkt aus dem mitgelesenen Infobereich – sofort da, mit echtem Bild
     if (h.tray?.aktiv()) {
       try {
+        await h.tray.aktualisieren(); // Symbole neu einsammeln (höchstens einmal pro Minute, dauert dann ca. 1,5 s)
         return { apps: await echteSymbole(), echt: true };
       } catch (e) {
         console.error("Infobereich-Symbole:", e.message);

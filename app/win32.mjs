@@ -382,7 +382,11 @@ export function explorerTray() {
   for (let i = 0; i < 8; i++) {
     h = Number(FindWindowExW(0, h, "Shell_TrayWnd", null));
     if (!h) return 0;
-    if (h !== eigenesTray) return h;
+    if (h === eigenesTray) continue;
+    // nur das Fenster von Explorer – auch ein zweites Dock (oder ein Test) legt so ein Fenster an
+    const pid = [0];
+    GetWindowThreadProcessId(h, pid);
+    if (/\\explorer\.exe$/i.test(exeOfPid(pid[0]))) return h;
   }
   return 0;
 }
