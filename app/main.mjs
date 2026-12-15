@@ -161,8 +161,18 @@ function groupKey(exe) {
 function launchPin(p) {
   if (!p) return;
   p = hauptProgramm(p);
-  if (/^shell:/i.test(p)) spawn("explorer.exe", [p], { detached: true, stdio: "ignore", windowsHide: true }).unref();
-  else shell.openPath(p);
+  const ueberExplorer = () => spawn("explorer.exe", [p], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+  if (/^shell:/i.test(p)) return ueberExplorer();
+  // openPath meldet Fehler nur als Text zurück (früher einfach verschluckt → „nichts passiert“); dann über den Explorer starten
+  shell.openPath(p).then((fehler) => {
+    if (!fehler) return;
+    console.error("Programm starten:", p, fehler);
+    try {
+      ueberExplorer();
+    } catch (e) {
+      console.error("Programm starten (Explorer):", e.message);
+    }
+  });
 }
 
 /** App aus der Windows-App-Liste (Store-App wie Claude/ChatGPT oder „{Ordner}\\prog.exe“) als Pin. */
