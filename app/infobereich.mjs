@@ -84,7 +84,7 @@ function loeschen(schluessel) {
  * Symbol (HICON) als PNG-Daten-URL, g×g Pixel. Einmal auf schwarzen, einmal auf weißen Grund gemalt – daraus ergibt
  * sich das Bild samt Transparenz, auch bei alten Symbolen ohne Alphakanal.
  */
-function bildVon(icon, g = 32) {
+function bildVon(icon, g = 64) {
   const schirm = GetDC(null);
   const dc = CreateCompatibleDC(schirm);
   const bits = [null];
