@@ -17,6 +17,7 @@ import { WIDGET_OPTIONEN } from "./widget-optionen.mjs";
 import { initUpdater, jetztPruefen, updateZustand } from "./updater.mjs";
 import * as lizenz from "./lizenz.mjs";
 import { jsonLesen, jsonSchreiben } from "./speicher.mjs";
+import * as squirrel from "./haupt/squirrel.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // Messmodus (nur mit OXP_DOCK_PROFILE=1): wie viel Zeit verbrauchen die wiederkehrenden Aufgaben?
@@ -160,6 +161,10 @@ function groupKey(exe) {
 /** Programm starten – Store-Apps und Windows-Apps über „shell:AppsFolder\…“. */
 function launchPin(p) {
   if (!p) return;
+  // Discord & Co. (Squirrel): immer über Update.exe --processStart starten – der Ordner app-<Version> wechselt bei jedem Update
+  const pinEintrag = config.pins?.find((x) => x.path === p);
+  const sq = pinEintrag?.squirrel || squirrel.squirrelApp(p);
+  if (sq && squirrel.starte(sq, spawn)) return;
   p = hauptProgramm(p);
   const ueberExplorer = () => spawn("explorer.exe", [p], { detached: true, stdio: "ignore", windowsHide: true }).unref();
   if (/^shell:/i.test(p)) return ueberExplorer();
@@ -180,8 +185,12 @@ async function describeAppPin(appId, name) {
   let target = "";
   let match;
   const pkg = /^([^_!\\]+)_[a-z0-9]{13}!/i.exec(appId);
+  const sq = squirrel.squirrelAusAppId(appId);
   if (pkg) match = "pkg:" + pkg[1].toLowerCase();
-  else {
+  else if (sq) {
+    // „com.squirrel.Discord.Discord“: wie das offene Discord-Fenster gruppieren (sonst zwei Symbole)
+    return { path: "shell:AppsFolder\\" + appId, target: "", match: sq.exe.toLowerCase(), name, appId, squirrel: sq };
+  } else {
     try {
       // Nur echte Pfade übernehmen: Für manche Apps (z. B. Remotedesktopverbindung) kommt aus PowerShell ein leeres
       // Objekt „{}“ statt nichts. Das brachte exeBaseName zum Absturz – und damit die ganze Übernahme angehefteter
@@ -233,11 +242,36 @@ function describePin(file) {
       /* Verknüpfung nicht lesbar – dann eben die .lnk selbst */
     }
   }
-  // Discord & Co. starten über Update.exe --processStart Discord.exe
+  // Discord & Co. (Squirrel): nie den Versionsordner „app-1.0.9271“ merken – der ist nach dem nächsten Update weg.
+  // Gespeichert wird ein fester Weg (die Verknüpfung bzw. „<Ordner>\Discord.exe“) plus root/exe zum Starten über Update.exe.
+  const sq = squirrel.squirrelApp(target, args) || squirrel.squirrelApp(file);
+  if (sq) {
+    const istLnk = /\.lnk$/i.test(file);
+    return {
+      path: istLnk ? file : path.join(sq.root, sq.exe),
+      target: path.join(sq.root, "Update.exe"),
+      match: sq.exe.toLowerCase(),
+      name: istLnk ? path.basename(file).replace(/\.lnk$/i, "") : sq.exe.replace(/\.exe$/i, ""),
+      squirrel: sq,
+    };
+  }
   const ps = /--processStart\s+"?([^"\s]+)"?/i.exec(args);
   const match = ps ? ps[1].toLowerCase() : groupKey(target);
   const name = path.basename(file).replace(/\.(lnk|exe)$/i, "");
   return { path: file, target, match, name };
+}
+
+/** Symbol eines Pins. Squirrel-Apps: aus der .exe im NEUESTEN app-…-Ordner (Update.exe hat nur ein Standard-Fenstersymbol). */
+async function pinIcon(p) {
+  if (p.squirrel) {
+    const f = squirrel.symbolDatei(p.squirrel);
+    const url = f ? await iconFor(f) : null;
+    if (url) return url;
+    // notfalls die Verknüpfung bzw. der Eintrag in der App-Liste
+    if (/\.lnk$/i.test(p.path) || /^shell:/i.test(p.path)) return iconFor(p.path);
+    return null;
+  }
+  return (await iconFor(p.target)) || (await iconFor(p.path));
 }
 
 // Hier legt Windows bei „An Taskleiste anheften“ eine Verknüpfung ab.
@@ -273,6 +307,20 @@ if (!config.pins) {
 {
   let geaendert = false;
   config.pins = config.pins.map((p) => {
+    // Selbstreparatur Discord & Co. (Squirrel): alter Versionsordner „app-1.0.xxxx“ bzw. noch ohne festen Startweg
+    if (!p.squirrel && p.appId) {
+      const sq = squirrel.squirrelAusAppId(p.appId);
+      if (!sq) return p;
+      geaendert = true;
+      return { ...p, match: sq.exe.toLowerCase(), squirrel: sq };
+    }
+    if (!p.squirrel && p.path && !/^shell:/i.test(p.path)) {
+      const neu = describePin(p.path);
+      if (neu.squirrel) {
+        geaendert = true;
+        return neu;
+      }
+    }
     if (!p.path || !/\.exe$/i.test(p.path) || hauptProgramm(p.path) === p.path) return p;
     geaendert = true;
     return { ...describePin(p.path), ...(p.icon ? { icon: p.icon } : {}) };
@@ -285,6 +333,7 @@ if (!config.pins) {
 // den Ordner beobachten und nur Änderungen übernehmen (was du im Dock selbst gelöst hast, bleibt gelöst).
 let knownWinPins = new Set(windowsPinLinks());
 let winPinTimer = null;
+const winPinVermisst = new Map(); // Verknüpfung → seit wann sie fehlt
 function syncWindowsPins() {
   const now = new Set(windowsPinLinks());
   let changed = false;
@@ -297,7 +346,21 @@ function syncWindowsPins() {
     }
   }
   for (const f of knownWinPins) {
-    if (now.has(f)) continue;
+    if (now.has(f)) {
+      winPinVermisst.delete(f);
+      continue;
+    }
+    // Programme wie Discord schreiben ihre Verknüpfung beim Update neu (kurz weg, gleich wieder da). Erst lösen, wenn sie
+    // auch einige Sekunden später noch fehlt – sonst verschwand das Symbol samt Platz im Dock.
+    const seit = winPinVermisst.get(f);
+    if (!seit || Date.now() - seit < 4000) {
+      if (!seit) winPinVermisst.set(f, Date.now());
+      now.add(f); // weiter als bekannt führen, bis es sicher ist
+      clearTimeout(winPinTimer);
+      winPinTimer = setTimeout(syncWindowsPins, 5000);
+      continue;
+    }
+    winPinVermisst.delete(f);
     const full = path.join(WIN_PIN_DIR, f).toLowerCase();
     const before = config.pins.length;
     config.pins = config.pins.filter((p) => p.path.toLowerCase() !== full);
@@ -1472,8 +1535,15 @@ function send(channel, payload) {
 
 async function pushPins() {
   const pins = [];
-  for (const p of config.pins) pins.push({ ...p, icon: (await iconFor(p.target)) || (await iconFor(p.path)) });
+  for (const p of config.pins) pins.push({ ...p, icon: await pinIcon(p) });
   send("pins", pins);
+  // Testmodus: Ergebnis zum Nachprüfen ablegen (welcher Pin hat ein Symbol, woher kommt es)
+  if (process.env.OXP_DOCK_TEST) {
+    const ergebnis = pins.map((p) => ({ name: p.name, match: p.match, path: p.path, squirrel: p.squirrel || null, symbolDatei: p.squirrel ? squirrel.symbolDatei(p.squirrel) : p.target, icon: p.icon ? p.icon.slice(0, 40) + "…(" + p.icon.length + ")" : null }));
+    try {
+      fs.writeFileSync(path.join(app.getPath("userData"), "test-pins.json"), JSON.stringify(ergebnis, null, 1));
+    } catch {}
+  }
   // fehlende Symbole später nochmal holen
   if (pins.some((p) => !p.icon) && pinRetries++ < 6) setTimeout(pushPins, 25_000);
 }
@@ -1870,7 +1940,7 @@ function openSettings() {
 async function sendSettingsState() {
   if (!settingsWin || settingsWin.isDestroyed()) return;
   const pins = [];
-  for (const p of config.pins) pins.push({ ...p, icon: (await iconFor(p.target)) || (await iconFor(p.path)) });
+  for (const p of config.pins) pins.push({ ...p, icon: await pinIcon(p) });
   // Bildschirme für „Größe je Bildschirm“ (Hauptbildschirm zuerst)
   const prim = screen.getPrimaryDisplay().id;
   const displays = screen
@@ -2153,6 +2223,13 @@ app.whenReady().then(() => {
   screen.on("display-removed", () => setTimeout(() => (placeDock(), sendSettingsState()), 500));
 
   watchWindowsPins();
+  // Testmodus: angeheftetes Programm wie per Klick starten (OXP_DOCK_TEST_START=<match>, z. B. discord.exe)
+  if (process.env.OXP_DOCK_TEST && process.env.OXP_DOCK_TEST_START) {
+    setTimeout(() => {
+      const p = config.pins.find((x) => x.match === process.env.OXP_DOCK_TEST_START.toLowerCase());
+      if (p) launchPin(p.path);
+    }, 8000);
+  }
   setInterval(() => {
     if (desktopPaused || quitting) return; // gesperrt/beendet: nichts zu tun
     updateMousePassThrough();
