@@ -198,7 +198,14 @@ document.addEventListener("drop", (e) => {
     return;
   }
   const files = [...e.dataTransfer.files].map((f) => api.pathForFile(f)).filter(Boolean);
-  if (files.length) api.invoke("dropped-files", { files, beforeMatch: before });
+  const urls = [];
+  if (!files.length) {
+    // Link aus dem Browser (Adressleiste/Lesezeichen/Seitenlink)
+    for (const z of (e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain") || "").split(/\r?\n/)) {
+      if (/^https?:\/\//i.test(z.trim())) urls.push(z.trim());
+    }
+  }
+  if (files.length || urls.length) api.invoke("dropped-files", { files, urls, beforeMatch: before });
 });
 
 // ---------- Programme blättern, wenn es zu viele sind ----------

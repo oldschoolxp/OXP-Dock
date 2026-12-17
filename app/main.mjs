@@ -256,8 +256,18 @@ function describePin(file) {
     };
   }
   const ps = /--processStart\s+"?([^"\s]+)"?/i.exec(args);
-  const match = ps ? ps[1].toLowerCase() : groupKey(target);
-  const name = path.basename(file).replace(/\.(lnk|exe)$/i, "");
+  // Ordner, Dokumente, Internetverknüpfungen (.url) …: kein eigenes Programm → eigener Schlüssel je Pfad
+  let istProgramm = /\.exe$/i.test(target) || !!ps;
+  if (!istProgramm && !/\.lnk$/i.test(file)) istProgramm = false;
+  else if (!istProgramm) {
+    try {
+      if (!fs.statSync(target).isDirectory()) istProgramm = true; // Verknüpfung auf Programm/Store-App wie bisher
+    } catch {
+      istProgramm = true;
+    }
+  }
+  const match = ps ? ps[1].toLowerCase() : istProgramm ? groupKey(target) : "datei:" + file.toLowerCase();
+  const name = path.basename(file).replace(/\.(lnk|exe|url)$/i, "") || file;
   return { path: file, target, match, name };
 }
 
@@ -1857,8 +1867,30 @@ ipcMain.handle("stream-menu", () => {
   showMenu(items);
 });
 
-ipcMain.handle("dropped-files", (_e, { files, beforeMatch }) => {
-  for (const f of files) if (/\.(exe|lnk)$/i.test(f)) pin(f, beforeMatch);
+ipcMain.handle("dropped-files", (_e, { files = [], urls = [], beforeMatch }) => {
+  // Alles anheftbar: Programme, Verknüpfungen, Ordner, Dokumente, .url-Dateien
+  for (const f of files) {
+    try {
+      if (fs.existsSync(f)) pin(f, beforeMatch);
+    } catch (e) {
+      console.error("Anheften:", f, e.message);
+    }
+  }
+  // Internetadressen (aus dem Browser gezogen): als .url-Datei ablegen, die öffnet sich im Standardbrowser
+  for (const u of urls) {
+    try {
+      const url = new URL(u);
+      if (!/^https?:$/.test(url.protocol)) continue;
+      const dir = path.join(app.getPath("userData"), "Links");
+      fs.mkdirSync(dir, { recursive: true });
+      const name = url.hostname.replace(/^www\./, "").replace(/[^\w.-]/g, "_");
+      const datei = path.join(dir, `${name}-${Math.abs([...url.href].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)).toString(36)}.url`);
+      fs.writeFileSync(datei, `[InternetShortcut]\r\nURL=${url.href}\r\n`);
+      pin(datei, beforeMatch);
+    } catch (e) {
+      console.error("Link anheften:", u, e.message);
+    }
+  }
 });
 
 /** Symbol im Dock verschoben: Reihenfolge ändern – oder ein offenes, nicht angeheftetes Programm dabei anheften. */
