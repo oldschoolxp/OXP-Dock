@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawn, execFile } from "node:child_process";
+import { spawn, execFile, execFileSync } from "node:child_process";
 import * as win from "./win32.mjs";
 import * as infobereich from "./infobereich.mjs";
 import { WEBSITE, SUPABASE_URL, SUPABASE_ANON_KEY } from "./oeffentlich.mjs";
@@ -1474,6 +1474,13 @@ async function loadWidgetModules() {
     // der Windows-Taskleiste; vorher darf es nach vorn (geht nur, solange das Dock-Fenster noch vorn ist).
     tray: {
       aktiv: () => infobereich.aktiv(),
+      // Symbolgröße wie in der Windows-Taskleiste: 16 Punkte (× Windows-Skalierung), unabhängig von der Dock-Größe
+      masse: () => {
+        const disp = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+        const z = scaleOf(disp.id) || 1;
+        infobereich.setzeBildGroesse(16 * disp.scaleFactor);
+        return { css: Math.round((16 / z) * 100) / 100 };
+      },
       aktualisieren: () => infobereich.erfassen(),
       liste: () => infobereich.liste(),
       klick: (key, art) => {
@@ -1818,8 +1825,26 @@ ipcMain.handle("group-menu", (_e, { match, pinPath, name }) => {
   if (wins.length) items.push({ type: "separator" });
   const launchPath = pinPath || wins[0]?.exe;
   if (launchPath) items.push({ label: wins.length ? `Neues Fenster: ${name}` : `${name} starten`, click: () => launchPin(launchPath) });
+  // Wie das Menü der Windows-Taskleiste: Als Administrator, Dateispeicherort, Eigenschaften
+  const pinEintrag = config.pins.find((p) => p.match === match);
+  const dateiPfad = pinEintrag && !/^shell:/i.test(pinEintrag.path) ? pinEintrag.path : wins[0]?.exe;
+  const ziel = pinEintrag?.target && fs.existsSync(pinEintrag.target) ? pinEintrag.target : dateiPfad;
+  if (launchPath && /\.(exe|lnk|bat|cmd)$/i.test(launchPath) && !/^shell:/i.test(launchPath)) {
+    items.push({
+      label: "Als Administrator ausführen",
+      click: () => {
+        const q = (s) => s.replace(/'/g, "''");
+        spawn("powershell.exe", ["-NoProfile", "-WindowStyle", "Hidden", "-Command", `Start-Process -FilePath '${q(hauptProgramm(launchPath))}' -Verb RunAs`], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+      },
+    });
+  }
   if (pinned) items.push({ label: "Vom Dock lösen", click: () => unpin(match) });
   else if (wins[0]?.exe) items.push({ label: "Am Dock anheften", click: () => pin(wins[0].exe) });
+  if (ziel && !/^shell:/i.test(ziel)) {
+    items.push({ type: "separator" });
+    items.push({ label: "Dateispeicherort öffnen", click: () => shell.showItemInFolder(ziel) });
+    items.push({ label: "Eigenschaften", click: () => systemhelfer.call("properties", { path: dateiPfad || ziel }, 15_000).catch((e) => console.error("Eigenschaften:", e.message)) });
+  }
   if (wins.length) {
     items.push({ type: "separator" });
     items.push({ label: wins.length > 1 ? "Alle Fenster schließen" : "Fenster schließen", click: () => wins.forEach((w) => win.close(w.hwnd)) });
@@ -2182,6 +2207,7 @@ function cleanup() {
   } catch {}
   if (cleanedUp) return;
   cleanedUp = true;
+  explorerMenueAus();
   try {
     win.releaseBottom();
   } catch {}
@@ -2222,9 +2248,51 @@ process.on("unhandledRejection", (e) => {
   fehlerProtokoll(e);
 });
 
+// ---------- Explorer-Kontextmenü ----------
+// Rechtsklick auf Datei/Verknüpfung/Ordner im Explorer: „Am Dock anheften“ (im klassischen Menü, Windows 11: „Weitere Optionen
+// anzeigen“). Solange das Dock läuft, ist „An Taskleiste anheften“ dort ausgeblendet; beim Beenden kommt es zurück.
+const EXPLORER_VERBEN = ["*", "Directory"];
+const TASKBAR_PIN_CLSID = "{90AA3A4E-1CBA-4233-B8BB-535773D48449}";
+const BLOCKED_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Blocked";
+const regSync = (...args) => {
+  try {
+    execFileSync("reg.exe", args, { windowsHide: true, stdio: "ignore", timeout: 5000 });
+  } catch {}
+};
+function explorerMenueAn() {
+  if (!app.isPackaged || config.explorerMenue === false) return;
+  for (const v of EXPLORER_VERBEN) {
+    const k = `HKCU\\Software\\Classes\\${v}\\shell\\OXPDock`;
+    regSync("add", k, "/ve", "/d", "Am Dock anheften", "/f");
+    regSync("add", k, "/v", "Icon", "/d", `"${process.execPath}"`, "/f");
+    regSync("add", k + "\\command", "/ve", "/d", `"${process.execPath}" --anheften "%1"`, "/f");
+  }
+  regSync("add", BLOCKED_KEY, "/v", TASKBAR_PIN_CLSID, "/d", "", "/f");
+}
+function explorerMenueAus() {
+  if (!app.isPackaged) return;
+  regSync("delete", BLOCKED_KEY, "/v", TASKBAR_PIN_CLSID, "/f");
+}
+/** „--anheften <Pfad>“ (vom Explorer-Menü): anheften; true, wenn es darum ging. */
+function anhefteAusArgs(argv) {
+  const i = argv.indexOf("--anheften");
+  if (i < 0) return false;
+  for (const f of argv.slice(i + 1)) {
+    try {
+      if (f && !f.startsWith("--") && fs.existsSync(f)) pin(f);
+    } catch (e) {
+      console.error("Anheften (Explorer):", f, e.message);
+    }
+  }
+  return true;
+}
+
 // ---------- Start ----------
 
-app.on("second-instance", () => (lizenzGesperrt ? lizenzFenster() : openSettings()));
+app.on("second-instance", (_e, argv) => {
+  if (anhefteAusArgs(argv || [])) return;
+  return lizenzGesperrt ? lizenzFenster() : openSettings();
+});
 app.on("window-all-closed", (e) => e.preventDefault?.());
 
 app.whenReady().then(() => {
@@ -2234,6 +2302,8 @@ app.whenReady().then(() => {
   // Infobereich mitlesen, damit der Rechtsklick in „Hintergrundprogramme“ die echten Programm-Menüs öffnet;
   // das Fenster liegt nur kurz zum Einsammeln vorn (sonst stürzen Programme ab, die „die Taskleiste“ suchen)
   infobereich.starten();
+  explorerMenueAn();
+  anhefteAusArgs(process.argv);
   loadWidgetModules();
   initUpdater({
     fenster: () => (settingsWin && !settingsWin.isDestroyed() ? settingsWin : null),

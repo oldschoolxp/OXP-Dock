@@ -168,7 +168,8 @@ export default function register(ctx, h) {
     if (h.tray?.aktiv()) {
       try {
         await h.tray.aktualisieren(); // Symbole neu einsammeln (höchstens einmal pro Minute, dauert dann ca. 1,5 s)
-        return { apps: await echteSymbole(), echt: true };
+        const masse = h.tray.masse?.();
+        return { apps: await echteSymbole(), echt: true, masse };
       } catch (e) {
         console.error("Infobereich-Symbole:", e.message);
       }

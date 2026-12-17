@@ -332,6 +332,15 @@ export function beenden() {
 }
 
 /** Alle sichtbaren Infobereich-Symbole – genau das, was Windows selbst im Infobereich hat. */
+/** Bildgröße in echten Pixeln (wie die Originaltaskleiste: 16 Punkte × Windows-Skalierung) – passend gemalt, daher scharf. */
+let bildPx = 32;
+export function setzeBildGroesse(px) {
+  px = Math.max(16, Math.min(128, Math.round(px) || 32));
+  if (px === bildPx) return;
+  bildPx = px;
+  for (const s of symbole.values()) s.bild = undefined; // neu malen
+}
+
 export function liste() {
   const out = [];
   for (const [schluessel, s] of [...symbole]) {
@@ -342,7 +351,7 @@ export function liste() {
     if (s.versteckt) continue;
     if (s.bild === undefined) {
       try {
-        s.bild = s.icon ? bildVon(s.icon) : null;
+        s.bild = s.icon ? bildVon(s.icon, bildPx) : null;
       } catch (e) {
         console.error("Infobereich-Symbol:", e.message);
         s.bild = null;

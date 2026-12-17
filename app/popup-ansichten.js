@@ -54,7 +54,7 @@ OXPAnsichten.add("tray", (karte, d, w) => {
   const kacheln = apps
     .map(
       (a, i) => `<li><button class="tray-knopf" data-app="${i}" title="${w.esc(a.name)}" aria-label="${w.esc(a.name)}">
-        ${a.icon ? `<img src="${w.esc(a.icon)}" alt="">` : `<span class="tray-placeholder">${I.app}</span>`}</button></li>`,
+        ${a.icon ? `<img src="${w.esc(a.icon)}" alt=""${d.masse?.css ? ` style="width:${d.masse.css}px;height:${d.masse.css}px"` : ""}>` : `<span class="tray-placeholder">${I.app}</span>`}</button></li>`,
     )
     .join("");
   const status = d.loading ? "Programme werden geladen …" : d.error || (kacheln ? "" : "Keine Hintergrundprogramme gefunden.");

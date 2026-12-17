@@ -406,6 +406,15 @@ function Handle($req) {
   $a = $req.args
   switch ($req.cmd) {
     'ping' { 'pong' }
+    'properties' {
+      # Eigenschaften-Fenster wie im Explorer (Verknüpfung, Programm, Ordner, Datei)
+      $f = [string]$a.path
+      if (-not (Test-Path -LiteralPath $f)) { return @{ ok = $false } }
+      $sh = New-Object -ComObject Shell.Application
+      $item = $sh.Namespace((Split-Path -Parent $f)).ParseName((Split-Path -Leaf $f))
+      if ($item) { $item.InvokeVerb('properties') }
+      @{ ok = [bool]$item }
+    }
     'windowsPins' {
       # Angeheftete Elemente der Windows-Taskleiste in ihrer Reihenfolge: Verknüpfungen (.lnk) und Apps (Store-Apps usw.)
       $b = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband' -Name Favorites -ErrorAction SilentlyContinue).Favorites
