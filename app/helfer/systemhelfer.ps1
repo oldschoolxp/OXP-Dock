@@ -269,6 +269,34 @@ namespace OxpDock {
     static Thread faden;
     static volatile bool an;
     static bool unten, kombiniert;
+    static volatile int letzteTaste; // wann der Haken zuletzt eine Taste gesehen hat
+
+    // Ist ein Programm mit Administratorrechten vorn, bekommt der Haken keine Tasten (Windows-Schutz) und das Windows-Startmenü
+    // geht auf. Das melden wir – das Dock ersetzt es dann durch das OXP-Startmenü. Hat der Haken gerade Tasten gesehen, war es
+    // Absicht (z. B. Win+S), ebenso ein Mausklick auf die Windows-Taskleiste.
+    delegate void WinEventProc(IntPtr hook, uint ev, IntPtr hwnd, int obj, int child, uint thread, uint time);
+    [StructLayout(LayoutKind.Sequential)] struct PT { public int x; public int y; }
+    [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr mod, WinEventProc proc, uint pid, uint thread, uint flags);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out PT p);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(PT p);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+    static WinEventProc vordergrund;
+    static string Klasse(IntPtr h) { var s = new StringBuilder(64); GetClassName(h, s, 64); return s.ToString(); }
+    static void Vordergrund(IntPtr hook, uint ev, IntPtr hwnd, int obj, int child, uint thread, uint time) {
+      try {
+        if (!an || hwnd == IntPtr.Zero || Klasse(hwnd) != "Windows.UI.Core.CoreWindow") return;
+        if (unchecked(Environment.TickCount - letzteTaste) < 1500) return;
+        PT p;
+        if (GetCursorPos(out p) && Klasse(GetAncestor(WindowFromPoint(p), 2)).EndsWith("TrayWnd")) return;
+        uint pid;
+        GetWindowThreadProcessId(hwnd, out pid);
+        string name = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName;
+        if (name != "SearchHost" && name != "SearchApp" && name != "StartMenuExperienceHost") return;
+        Console.Out.WriteLine("{\"event\":\"startmenue\"}");
+        Console.Out.Flush();
+      } catch { }
+    }
 
     public static void Setzen(bool ein) {
       an = ein;
@@ -280,7 +308,10 @@ namespace OxpDock {
     }
     static void Lauf() {
       proc = Haken;
-      if (SetWindowsHookEx(13, proc, GetModuleHandle(null), 0) == IntPtr.Zero) return;
+      letzteTaste = Environment.TickCount - 60000;
+      vordergrund = Vordergrund;
+      SetWinEventHook(3, 3, IntPtr.Zero, vordergrund, 0, 0, 0); // EVENT_SYSTEM_FOREGROUND
+      SetWindowsHookEx(13, proc, GetModuleHandle(null), 0);
       MSG m;
       while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0) { }
     }
@@ -303,6 +334,7 @@ namespace OxpDock {
     static IntPtr Haken(int code, IntPtr wParam, IntPtr lParam) {
       try {
         if (code >= 0) {
+          letzteTaste = Environment.TickCount;
           var k = (KBD)Marshal.PtrToStructure(lParam, typeof(KBD));
           if (k.extra != MARKE) {
             int w = wParam.ToInt32();

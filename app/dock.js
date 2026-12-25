@@ -325,7 +325,11 @@ $("bar").addEventListener("mouseover", (e) => {
   if (el && el !== tipFor) showTip(el);
   else if (!el) hideTip();
 });
+// Vergrößerte Symbole ragen oben über die Leiste hinaus: dem Hauptprogramm sagen, ob die Maus noch auf einem davon ist –
+// sonst ging ein Klick auf diesen Teil durch das Dock hindurch an das Fenster dahinter.
+$("bar").addEventListener("mouseenter", () => api.invoke("maus-auf-leiste", true));
 $("bar").addEventListener("mouseleave", () => {
+  api.invoke("maus-auf-leiste", false);
   hideTip();
   resetMagnify();
 });
@@ -428,6 +432,7 @@ function applyMagnify() {
     const icon = b.querySelector("img, .fallback");
     if (!on) {
       b.style.width = "";
+      b.style.removeProperty("--ueber");
       if (icon) icon.style.transform = "";
       continue;
     }
@@ -438,6 +443,8 @@ function applyMagnify() {
     const f = d >= reach ? 0 : Math.cos((d / reach) * (Math.PI / 2));
     const s = 1 + (level - 1) * f;
     b.style.width = 44 + (s - 1) * 28 + "px";
+    const hoehe = icon?.offsetHeight || 28; // wächst von der Unterkante aus nach oben (transform-origin unten)
+    b.style.setProperty("--ueber", Math.max(0, (s - 1) * 16 + hoehe * s - (b.offsetHeight + hoehe) / 2) + "px"); // so weit ragt das Symbol über das Feld
     if (icon) icon.style.transform = `translateY(${-(s - 1) * 16}px) scale(${s})`;
   }
   if (tipFor && on) showTip(tipFor);

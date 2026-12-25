@@ -266,13 +266,13 @@ const SC_MINIMIZE = 0xf020, SC_RESTORE = 0xf120, SC_CLOSE = 0xf060;
 const SwitchToThisWindow = user32.func("void __stdcall SwitchToThisWindow(intptr_t hWnd, bool altTab)");
 let holAuftrag = 0;
 /** Windows-Startmenü / Windows-Suche? Solange die vorn sind, lässt Windows kein anderes Fenster nach vorn. */
-function istStartmenue(hwnd) {
+export function istStartmenue(hwnd) {
   if (!hwnd || windowClass(hwnd) !== "Windows.UI.Core.CoreWindow") return false;
   const pid = [0];
   GetWindowThreadProcessId(hwnd, pid);
   return /\\(SearchHost|SearchApp|StartMenuExperienceHost)\.exe$/i.test(exeForPid(pid[0]));
 }
-function escDruecken() {
+export function escDruecken() {
   keybd_event(0x1b, 0, 0, 0);
   keybd_event(0x1b, 0, 2, 0);
 }
@@ -347,6 +347,7 @@ export function close(hwnd) {
 
 /** Tastenkombination drücken, z. B. [0x5B] = Windows-Taste, [0x5B, 0x41] = Win+A. */
 export function pressKeys(keys) {
+  if (keys.includes(VK.WIN)) startGewolltZeit = Date.now();
   // Ist gerade ein Programm mit Administratorrechten vorn (z. B. OBS), verwirft Windows die Tastendrücke.
   // Dann erst das eigene Dock-Fenster nach vorn holen – das darf das Dock direkt nach einem Klick darauf.
   try {
@@ -387,7 +388,11 @@ export function isElevatedWindow(hwnd) {
 }
 
 /** Startmenü öffnen, ohne Tastendruck: Nachricht an die Windows-Taskleiste (WM_SYSCOMMAND / SC_TASKLIST). */
+let startGewolltZeit = 0;
+/** Hat das Dock das Windows-Startmenü gerade selbst geöffnet (Rechtsklick → „Windows-Startmenü“)? Dann nicht ersetzen. */
+export const startGewollt = () => Date.now() - startGewolltZeit < 2000;
 export function openStartMenu() {
+  startGewolltZeit = Date.now();
   const tray = explorerTray();
   return tray ? PostMessageW(tray, 0x0112, 0xf130, 0) : false;
 }

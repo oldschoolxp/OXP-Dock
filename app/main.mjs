@@ -803,13 +803,18 @@ function autoHideRunde(d, p, over) {
   return over;
 }
 
+/** So weit ragen vergrößerte Symbole höchstens über die Leiste hinaus (DIP). */
+const ueberstand = (d) => (config.look.magnify ? Math.round(((config.look.magnifyLevel || 1.6) - 1) * 40 * scaleOf(d.displayId)) : 0);
+ipcMain.handle("maus-auf-leiste", (e, auf) => {
+  for (const d of docks.values()) if (!d.win.isDestroyed() && d.win.webContents === e.sender) d.mausAufLeiste = !!auf;
+});
 function updateMousePassThrough() {
   const p = screen.getCursorScreenPoint();
   for (const d of docks.values()) {
     if (d.win.isDestroyed() || !d.barRect) continue;
     const r = d.barRect;
     const bx = d.barX || { x: r.x, width: r.width };
-    const over = autoHideRunde(d, p, p.x >= bx.x && p.x < bx.x + bx.width && p.y >= r.y + 4 && p.y <= r.y + r.height);
+    const over = autoHideRunde(d, p, p.x >= bx.x && p.x < bx.x + bx.width && p.y >= r.y + 4 - (d.mausAufLeiste && d.ignoring === false ? ueberstand(d) : 0) && p.y <= r.y + r.height);
     const ignore = !over;
     if (ignore === d.ignoring) continue;
     d.ignoring = ignore;
@@ -934,6 +939,7 @@ function resumeDesktop() {
 // ---------- Fensterliste (wird regelmäßig abgefragt) ----------
 
 let lastForeground = 0;
+let letztesFenster = 0; // wie lastForeground, aber ohne Startmenüs (Windows und OXP)
 const iconStore = new Map(); // Programmdatei (klein geschrieben) -> Symbol als data-URL
 let lastWindowsJson = "";
 let windowsState = [];
@@ -1019,6 +1025,7 @@ async function pollWindows() {
   try {
     const fg = win.foregroundWindow(); // (Taskleiste unsichtbar halten übernimmt die 60-ms-Schleife)
     if (fg && !isDockHwnd(fg)) lastForeground = fg;
+    if (fg && !isDockHwnd(fg) && fg !== popupHwnd() && !win.istStartmenue(fg)) letztesFenster = fg;
     if (fg) for (const d of docks.values()) {
       const warFrei = !!d.fsFrei;
       // nach „über dem Spiel gezeigt“ auch bei gleichem Zustand neu anlegen (Platz wieder reservieren)
@@ -1420,35 +1427,63 @@ ipcMain.handle("preview-close-window", (_e, hwnd) => win.close(hwnd));
 // ---------- Widget-Baukasten ----------
 
 const systemhelfer = createSystemhelfer(here, {
-  onEvent: (name) => name === "wintaste" && windowsTaste(),
+  onEvent: (name) => {
+    if (name === "wintaste") windowsTaste();
+    if (name === "startmenue") startmenueErsetzen().catch((e) => console.error("Startmenü ersetzen:", e.message));
+  },
   onReady: () => windowsTasteAbgleichen(),
 });
 
 // ---------- Windows-Taste: öffnet das OXP-Startmenü ----------
 let startTasteZeit = 0;
 let startVorher = 0; // Fenster, das vor dem Öffnen vorn war
+let startUeberSpiel = false; // … und es war ein Vollbild-Spiel
 function windowsTasteAbgleichen() {
   const an = !lizenzGesperrt && !quitting && config.ownStartMenu !== false && docks.size > 0;
   systemhelfer.call("wintaste", { an }, 10_000).catch((e) => console.error("Windows-Taste:", e.message));
 }
-function windowsTaste() {
+/** Das Windows-Startmenü ging auf, obwohl das OXP-Startmenü gemeint war (Admin-Programm vorn): schließen und ersetzen. */
+let ersetztGerade = false;
+async function startmenueErsetzen() {
+  if (ersetztGerade || win.startGewollt() || desktopPaused || quitting || config.ownStartMenu === false || !startDock()) return;
+  ersetztGerade = true;
+  try {
+    const vorher = letztesFenster;
+    // erst ganz schließen lassen – sonst nähme es dem OXP-Startmenü gleich wieder den Fokus
+    for (let i = 0; i < 25 && win.istStartmenue(win.foregroundWindow()); i++) {
+      if (i % 8 === 0) win.escDruecken();
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    if (win.istStartmenue(win.foregroundWindow())) return; // ließ sich nicht schließen: Windows-Startmenü stehen lassen
+    windowsTaste(vorher);
+  } finally {
+    ersetztGerade = false;
+  }
+}
+/** Leiste, über der das Startmenü aufgehen soll (nicht bei Remotedesktop im Vollbild – die Verbindung verträgt keine Änderung). */
+function startDock() {
+  const bereit = (d) => d && d.ready && !d.win.isDestroyed();
+  const rdp = (d) => d.hiddenFs && (!d.fsHwnd || win.windowClass(d.fsHwnd) === "TscShellContainerClass");
+  return [entryAtCursor(), ...docks.values()].find((x) => bereit(x) && !rdp(x));
+}
+function windowsTaste(vorher = 0) {
   if (desktopPaused || quitting) return;
   // zweiter Druck: schließen und zurück zum vorigen Fenster
   if (popupState?.key === "w:start") {
     if (popupState.entry?.fsFrei) popupState.entry.fsFrei.seit = 0; // Leiste über dem Spiel gleich wieder wegnehmen
     hidePopup();
-    if (win.isShownWindow(startVorher)) win.activate(startVorher);
+    // echte Vollbild-Spiele minimieren sich, sobald etwas anderes vorn ist – dann das Spiel zurückholen
+    if (win.isShownWindow(startVorher) || (startUeberSpiel && win.isMinimized(startVorher))) win.activate(startVorher);
     return;
   }
   // Leiste unter der Maus, sonst irgendeine sichtbare. Verdeckt ein Vollbild-Spiel (auch randlos) die Leiste, kommt sie
   // samt OXP-Startmenü darüber – früher ging dann das Windows-Startmenü auf. Nur bei Remotedesktop-Vollbild bleibt es
   // dabei (die Verbindung verträgt keine Änderung).
-  const bereit = (d) => d && d.ready && !d.win.isDestroyed();
-  const rdp = (d) => d.hiddenFs && (!d.fsHwnd || win.windowClass(d.fsHwnd) === "TscShellContainerClass");
-  const d = [entryAtCursor(), ...docks.values()].find((x) => bereit(x) && !rdp(x));
+  const d = startDock();
   if (!d) return win.openStartMenu();
   startTasteZeit = Date.now();
-  startVorher = win.foregroundWindow();
+  startVorher = vorher || win.foregroundWindow();
+  startUeberSpiel = d.hiddenFs;
   if (d.hiddenFs) {
     d.fsFrei = { hwnd: d.fsHwnd, seit: Date.now() };
     placeEntry(d);

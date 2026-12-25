@@ -76,6 +76,8 @@ body.vollbreit .spacer { flex: 1; min-width: 8px; }
   position: relative; width: 44px; height: 44px; flex: none; border-radius: 10px; display: grid; place-items: center;
   transition: background-color .2s ease-out, filter .2s ease-out;
 }
+/* Klickfeld wächst mit dem vergrößerten Symbol nach oben mit (--ueber setzt dock.js) */
+.app::after { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: var(--ueber, 0px); }
 .app:hover { background: var(--hover); }
 .app:active { filter: brightness(.7); transition-duration: 0s; }
 .app img, .app .fallback { transition: transform .28s cubic-bezier(.34, 1.56, .64, 1); }
