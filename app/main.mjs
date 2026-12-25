@@ -17,7 +17,7 @@ import { WIDGET_OPTIONEN } from "./widget-optionen.mjs";
 import { initUpdater, jetztPruefen, updateZustand } from "./updater.mjs";
 import * as lizenz from "./lizenz.mjs";
 import { jsonLesen, jsonSchreiben } from "./speicher.mjs";
-import * as squirrel from "./haupt/squirrel.mjs";
+import * as squirrel from "./squirrel.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // Messmodus (nur mit OXP_DOCK_PROFILE=1): wie viel Zeit verbrauchen die wiederkehrenden Aufgaben?
@@ -649,7 +649,7 @@ function einfahren(d, ein) {
   const senden = () => !d.win.isDestroyed() && d.win.webContents.send("einfahren", d.eingefahren);
   // Bei „Fenster machen Platz“ erst den Platz reservieren und die Animation einen Moment später starten:
   // Windows schiebt das Dock nach der Reservierung kurz nach oben – das soll passieren, solange es noch unsichtbar ist
-  const erstPlatz = !ein && config.autoHide && config.autoHidePlatz && d.platz && !d.hiddenFs;
+  const erstPlatz = !ein && config.autoHide && config.autoHidePlatz && d.platz && !d.hiddenFs && !d.fsFrei;
   if (erstPlatz) {
     // warten, bis Windows das Fenster verschoben und das Dock es zurückgesetzt hat (ruhig an der Kante), höchstens 0,4 s
     const start = Date.now();
@@ -666,7 +666,7 @@ function einfahren(d, ein) {
   } else senden();
   // „Fenster machen Platz“: beim Ausklappen sofort Platz freihalten, beim Einklappen erst nach der Animation freigeben
   const rdpFrei = ein ? false : !!(d.rdpWartet && win.isMinimized(d.rdpWartet)); // beim Ausklappen nichts reservieren, solange eine Remote minimiert ist
-  if (config.autoHide && config.autoHidePlatz && d.platz && !d.hiddenFs && !rdpFrei) {
+  if (config.autoHide && config.autoHidePlatz && d.platz && !d.hiddenFs && !d.fsFrei && !rdpFrei) {
     clearTimeout(d.platzTimer);
     if (!ein) {
       d.platzSoll = true;
@@ -689,7 +689,7 @@ function einfahren(d, ein) {
 // ---------- Platz für Fenster (Arbeitsfläche) ----------
 // Sollzustand an EINER Stelle: soll die Leiste gerade Platz freihalten?
 function sollReserviert(d) {
-  if (d.hiddenFs) return false; // Vollbild: Platz freigeben
+  if (d.hiddenFs || d.fsFrei) return false; // Vollbild: Platz freigeben (auch wenn das Dock kurz darüber liegt)
   if (!config.autoHide) return true; // feste Leiste
   return !!(config.autoHidePlatz && d.eingefahren === false); // ausgeblendet: nur ausgeklappt und nur wenn gewünscht
 }
@@ -965,9 +965,25 @@ function isFullscreenOn(fg, d) {
   return r.left <= b.x + t && r.right >= b.x + b.width - t && hoch >= b.height - 16;
 }
 
+/** Dock liegt gerade auf Wunsch über einem Vollbild-Spiel (Windows-Taste)? Endet, wenn Startmenü/Menü zu sind und die Maus weg ist. */
+function fsFreiGilt(d) {
+  if (!win.isShownWindow(d.fsFrei.hwnd)) return false; // Spiel minimiert oder beendet
+  if (Date.now() - d.fsFrei.seit < 1500 || d.menuOffen) return true;
+  if (popupState?.entry === d) return true;
+  const p = screen.getCursorScreenPoint();
+  const r = d.barRect;
+  const bx = d.barX || r;
+  return !!r && p.x >= bx.x - 30 && p.x < bx.x + bx.width + 30 && p.y >= r.y - 70 && p.y <= r.y + r.height + 2;
+}
+
 /** Vollbild auf dem Bildschirm dieses Docks? Merkt sich das Vollbild-Fenster, damit die Leiste nicht
  *  wieder darüber erscheint, nur weil auf einem anderen Bildschirm geklickt wurde. */
 function fullscreenState(d, fg) {
+  // Per Windows-Taste über ein Vollbild-Spiel geholt: so lange zeigen, wie das Dock gebraucht wird
+  if (d.fsFrei) {
+    if (fsFreiGilt(d)) return false;
+    d.fsFrei = null;
+  }
   if (isFullscreenOn(fg, d)) {
     d.fsHwnd = fg;
     return true;
@@ -1004,7 +1020,9 @@ async function pollWindows() {
     const fg = win.foregroundWindow(); // (Taskleiste unsichtbar halten übernimmt die 60-ms-Schleife)
     if (fg && !isDockHwnd(fg)) lastForeground = fg;
     if (fg) for (const d of docks.values()) {
-      if (fullscreenState(d, fg) !== d.hiddenFs) placeEntry(d, fg);
+      const warFrei = !!d.fsFrei;
+      // nach „über dem Spiel gezeigt“ auch bei gleichem Zustand neu anlegen (Platz wieder reservieren)
+      if (fullscreenState(d, fg) !== d.hiddenFs || (warFrei && !d.fsFrei)) placeEntry(d, fg);
     }
     // Selbstkorrektur: Windows schiebt ein Dock manchmal ohne Move-Ereignis um die eigene Reservierung nach oben
     // (z. B. nach Neustart/Update auf einem Seitenbildschirm) – dann „schwebt“ die Leiste. Mit frisch gemessenem
@@ -1417,16 +1435,24 @@ function windowsTaste() {
   if (desktopPaused || quitting) return;
   // zweiter Druck: schließen und zurück zum vorigen Fenster
   if (popupState?.key === "w:start") {
+    if (popupState.entry?.fsFrei) popupState.entry.fsFrei.seit = 0; // Leiste über dem Spiel gleich wieder wegnehmen
     hidePopup();
     if (win.isShownWindow(startVorher)) win.activate(startVorher);
     return;
   }
-  // Leiste unter der Maus, sonst irgendeine sichtbare (nicht auf abgeschalteten oder Vollbild-Bildschirmen)
-  const nutzbar = (d) => d && !d.hiddenFs && d.ready && !d.win.isDestroyed();
-  const d = [entryAtCursor(), ...docks.values()].find(nutzbar);
-  if (!d) return win.openStartMenu(); // z. B. Vollbild-Programm: dann das Windows-Startmenü
+  // Leiste unter der Maus, sonst irgendeine sichtbare. Verdeckt ein Vollbild-Spiel (auch randlos) die Leiste, kommt sie
+  // samt OXP-Startmenü darüber – früher ging dann das Windows-Startmenü auf. Nur bei Remotedesktop-Vollbild bleibt es
+  // dabei (die Verbindung verträgt keine Änderung).
+  const bereit = (d) => d && d.ready && !d.win.isDestroyed();
+  const rdp = (d) => d.hiddenFs && (!d.fsHwnd || win.windowClass(d.fsHwnd) === "TscShellContainerClass");
+  const d = [entryAtCursor(), ...docks.values()].find((x) => bereit(x) && !rdp(x));
+  if (!d) return win.openStartMenu();
   startTasteZeit = Date.now();
   startVorher = win.foregroundWindow();
+  if (d.hiddenFs) {
+    d.fsFrei = { hwnd: d.fsHwnd, seit: Date.now() };
+    placeEntry(d);
+  }
   if (config.autoHide && d.eingefahren) einfahren(d, false);
   d.win.webContents.send("start-taste", true);
 }
@@ -1793,7 +1819,11 @@ ipcMain.handle("click-group", (_e, { match, pinPath }) => {
     if (pinPath) launchPin(pinPath);
     return;
   }
-  const activeIdx = wins.findIndex((w) => w.hwnd === lastForeground);
+  // frisch nachsehen statt der bis zu 0,7 s alten Liste: ein minimiertes Fenster ist nie „vorn“ (sonst minimierte der Klick es nochmal)
+  const fg = win.foregroundWindow();
+  const vorn = fg && !isDockHwnd(fg) ? fg : lastForeground;
+  const activeIdx = wins.findIndex((w) => w.hwnd === vorn && !win.isMinimized(w.hwnd));
+  const spiele = [...docks.values()].flatMap((d) => [d.fsHwnd, d.fsFrei?.hwnd]).filter(Boolean);
   if (activeIdx === -1) {
     // Programme, deren Fenster von einem Helfer kommen (Steam: steamwebhelper), haben oft Neben-Fenster wie die
     // Freundesliste. Ein Klick soll das HAUPTfenster bringen: das mit dem Namen des angehefteten Programms – und gibt es
@@ -1802,14 +1832,14 @@ ipcMain.handle("click-group", (_e, { match, pinPath }) => {
     const helfer = wins.some((w) => (w.exe || "").toLowerCase() !== hauptProgramm(w.exe || "").toLowerCase());
     if (pin && helfer) {
       const haupt = wins.find((w) => w.title.trim().toLowerCase() === String(pin.name || "").trim().toLowerCase());
-      if (haupt) return win.activate(haupt.hwnd);
+      if (haupt) return win.activate(haupt.hwnd, spiele);
       if (pinPath) return launchPin(pinPath);
     }
-    return win.activate(wins[0].hwnd);
+    return win.activate(wins[0].hwnd, spiele);
   }
   if (wins.length === 1) return win.minimize(wins[0].hwnd);
   // mehrere Fenster: zum nächsten (hintersten) wechseln
-  win.activate(wins[wins.length - 1].hwnd);
+  win.activate(wins[wins.length - 1].hwnd, spiele);
 });
 
 ipcMain.handle("launch-new", (_e, pinPath) => launchPin(pinPath));

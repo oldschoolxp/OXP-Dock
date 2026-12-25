@@ -79,7 +79,7 @@ Fenster-Vorschau: beim Verweilen über einem Programm mit offenen Fenstern (Live
 - `app/haupt/*.mjs` – je Gruppe Daten/Aktionen/Popups; `app/widgets/*.js` – Leiste; `app/popups/*.js` – Fenster
 - `app/helfer/systemhelfer.ps1` – dauerhafter PowerShell-Helfer (Audio/COM, DDC, Funk, Prozesse, Netz, Medien, Outlook-COM); wird im Installer entpackt
 - Testmodus: `OXP_DOCK_TEST=1` schaltet das automatische Schließen der Vorschau aus (für Tests ohne echte Maus), schreibt die Pins samt Symbol-Quelle nach `test-pins.json`; mit `OXP_DOCK_TEST_START=<programm.exe>` startet es diesen Pin nach 8 s wie per Klick
-- `app/haupt/squirrel.mjs` – Discord, Slack, Teams classic, GitHub Desktop (Squirrel-Installer): diese ziehen bei jedem Update nach `app-<Version>` um. Pins merken sich daher nur den festen Hauptordner, starten über `Update.exe --processStart <name>.exe` und holen das Symbol aus dem neuesten `app-…`-Ordner; alte Einträge reparieren sich beim Start selbst
+- `app/squirrel.mjs` – Discord, Slack, Teams classic, GitHub Desktop (Squirrel-Installer): diese ziehen bei jedem Update nach `app-<Version>` um. Pins merken sich daher nur den festen Hauptordner, starten über `Update.exe --processStart <name>.exe` und holen das Symbol aus dem neuesten `app-…`-Ordner; alte Einträge reparieren sich beim Start selbst
 
 ## Ideen für später
 

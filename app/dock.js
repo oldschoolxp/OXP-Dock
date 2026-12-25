@@ -88,11 +88,26 @@ function buildGroups() {
 
 let dragMatch = null; // gerade gezogenes Dock-Symbol
 let renderPending = false;
+let mausGedrueckt = false;
+$("apps").addEventListener("pointerdown", () => (mausGedrueckt = true));
+for (const ev of ["pointerup", "pointercancel", "dragend", "blur"]) {
+  window.addEventListener(ev, () => {
+    if (!mausGedrueckt) return;
+    // erst nach dem Klick-Ereignis neu aufbauen
+    setTimeout(() => {
+      mausGedrueckt = false;
+      if (renderPending && !dragMatch) {
+        renderPending = false;
+        renderApps();
+      }
+    }, 0);
+  });
+}
 let letzterAufbau = "";
 
 function renderApps() {
-  if (dragMatch) {
-    renderPending = true; // während des Ziehens nicht neu aufbauen
+  if (dragMatch || mausGedrueckt) {
+    renderPending = true; // während Ziehen/Drücken nicht neu aufbauen – sonst geht der Klick verloren (Symbol wird ersetzt)
     return;
   }
   const groups = buildGroups();

@@ -263,8 +263,53 @@ export function isFramedMaximized(hwnd) {
 const WM_SYSCOMMAND = 0x112;
 const SC_MINIMIZE = 0xf020, SC_RESTORE = 0xf120, SC_CLOSE = 0xf060;
 
-export function activate(hwnd) {
+const SwitchToThisWindow = user32.func("void __stdcall SwitchToThisWindow(intptr_t hWnd, bool altTab)");
+let holAuftrag = 0;
+/** Windows-Startmenü / Windows-Suche? Solange die vorn sind, lässt Windows kein anderes Fenster nach vorn. */
+function istStartmenue(hwnd) {
+  if (!hwnd || windowClass(hwnd) !== "Windows.UI.Core.CoreWindow") return false;
+  const pid = [0];
+  GetWindowThreadProcessId(hwnd, pid);
+  return /\\(SearchHost|SearchApp|StartMenuExperienceHost)\.exe$/i.test(exeForPid(pid[0]));
+}
+function escDruecken() {
+  keybd_event(0x1b, 0, 0, 0);
+  keybd_event(0x1b, 0, 2, 0);
+}
+/**
+ * Nachfassen: Ist gerade das Windows-Startmenü offen oder ein randloses Spiel vorn, lehnt Windows SetForegroundWindow
+ * still ab – das Fenster wurde dann zwar wiederhergestellt, lag aber unsichtbar HINTER dem Spiel („Klick aufs Symbol tut
+ * nichts“). Deshalb kurz nachsehen und den Weg von Alt+Tab nehmen. Nur solange noch dasselbe Fenster wie vorher vorn
+ * ist (oder keins) – hat der Nutzer inzwischen gewechselt oder zeigt das Programm einen Dialog, bleibt alles, wie es ist.
+ */
+function nachfassen(hwnd, stoerer, startWarOffen) {
+  const auftrag = ++holAuftrag;
+  for (const ms of [40, 140, 320, 600]) {
+    setTimeout(() => {
+      try {
+        if (auftrag !== holAuftrag || !IsWindow(hwnd) || IsIconic(hwnd)) return;
+        const fg = Number(GetForegroundWindow());
+        if (fg === Number(hwnd)) return;
+        if (istStartmenue(fg)) escDruecken(); // Suche mit Text: das erste Esc leert nur das Feld
+        else if (fg && !stoerer.has(fg)) {
+          // Nach dem Schließen des Startmenüs holt Windows irgendein voriges Fenster – das zählt noch als Störer
+          const pid = [0], ziel = [0];
+          GetWindowThreadProcessId(fg, pid);
+          GetWindowThreadProcessId(hwnd, ziel);
+          if (!startWarOffen || pid[0] === ziel[0]) return void (holAuftrag += 1);
+        }
+        SwitchToThisWindow(hwnd, true);
+      } catch {}
+    }, ms);
+  }
+}
+
+/** Fenster nach vorn holen. weitereStoerer: Fenster, die Windows währenddessen von selbst nach vorn holen kann (Spiel). */
+export function activate(hwnd, weitereStoerer = []) {
   if (!IsWindow(hwnd)) return;
+  const startWarOffen = istStartmenue(Number(GetForegroundWindow()));
+  if (startWarOffen) escDruecken();
+  const stoerer = new Set([Number(GetForegroundWindow()), ...weitereStoerer.map(Number)].filter((h) => h && h !== Number(hwnd)));
   if (IsIconic(hwnd) && windowClass(hwnd) === "TscShellContainerClass") {
     // Remotedesktop: wie die Windows-Taskleiste den Systembefehl "Wiederherstellen" schicken – nur so kehrt die Verbindung
     // in ihren vorigen Zustand zurueck (Vollbild ueber alle Bildschirme). ShowWindow wuerde sie als normales Fenster oeffnen.
@@ -285,9 +330,11 @@ export function activate(hwnd) {
     keybd_event(0x12, 0, 2, 0); // Alt loslassen
   }
   BringWindowToTop(hwnd);
+  nachfassen(hwnd, stoerer, startWarOffen);
 }
 
 export function minimize(hwnd) {
+  holAuftrag += 1; // ein noch laufendes Nach-vorn-Holen abbrechen
   ShowWindow(hwnd, SW_MINIMIZE);
   if (!IsIconic(hwnd)) PostMessageW(hwnd, WM_SYSCOMMAND, SC_MINIMIZE, 0);
 }
